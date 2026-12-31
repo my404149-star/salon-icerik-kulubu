@@ -22,7 +22,7 @@ async function verifyAccessToken(token, { jwksUrl, issuer } = {}) {
   }
 
   try {
-    const { payload } = await jwtVerify(token, jwks, { issuer });
+    const { payload } = await jwtVerify(token, jwks, { issuer, algorithms: ['EdDSA'] });
     if (typeof payload.sub !== 'string' || !payload.sub) {
       const error = new Error('TOKEN_SUBJECT_MISSING');
       error.status = 401;
