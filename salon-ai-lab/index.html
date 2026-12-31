@@ -15,47 +15,51 @@ main{width:min(920px,100% - 28px);margin:0 auto;padding:28px 0 48px}.top{display
 </head>
 <body><main>
 <header class="top"><div class="brand"><div class="mark">SA</div><div><b>SALON AI</b><small>Salon İçerik Kulübü · Deneme alanı</small></div></div><span class="tag">API ÜCRETİ YOK</span></header>
-<section class="hero"><h1>İşletmen için düşünen <span>Türkçe asistan.</span></h1><p>Bu deneyde dil modeli sunucuda değil, destekleyen cihazlarda doğrudan tarayıcı içinde çalışır. İlk model küçük seçildi; gerçek performansı telefonunda ölçmeden büyük vaat vermiyoruz.</p></section>
+<section class="hero"><h1>İşletmen için düşünen <span>Türkçe asistan.</span></h1><p>WebGPU yerine telefonlarda daha geniş uyumluluk sunan WebAssembly (CPU) yöntemi deneniyor. Model cihazında çalışır; ilk indirme büyük olabilir.</p></section>
 <section class="card">
 <div class="row"><button id="load">Ücretsiz modeli cihazda başlat</button><button id="clear" class="secondary">Sohbeti temizle</button></div>
-<div id="status" class="status" role="status" aria-live="polite">Henüz model yüklenmedi. İlk indirme yaklaşık 1 GB veri kullanabilir; Wi-Fi önerilir.</div>
+<div id="status" class="status" role="status" aria-live="polite">Henüz model yüklenmedi. İlk indirme yaklaşık 500–800 MB olabilir; Wi-Fi önerilir.</div>
 <div class="progress"><div id="bar" class="bar"></div></div>
-<div class="hint" id="detail">Model: Qwen2.5 0.5B Instruct · WebGPU · Tarayıcı içi çalışma</div>
+<div class="hint" id="detail">Model: Qwen2.5 0.5B Instruct · WebAssembly CPU · Tarayıcı içi çalışma</div>
 </section>
 <section class="card">
 <div id="chat" class="chat" aria-live="polite"><div class="msg assistant">Merhaba! Ben Salon AI deneme sürümüyüm. Model yüklendikten sonra işletmen, sosyal medya içeriklerin, kampanyaların ve müşteri iletişimin hakkında konuşabiliriz.</div></div>
 <form id="form" class="composer"><textarea id="prompt" maxlength="2000" placeholder="Örneğin: Bir erkek berberi için 7 günlük Instagram içerik planı hazırla..." disabled></textarea><button id="send" disabled>Gönder</button></form>
 <div class="hint">Not: Sohbet bu sekmede tutulur. Sayfayı kapatınca sohbet geçmişi silinir. Model dosyaları tarayıcı önbelleğinde saklanabilir.</div>
 </section>
-<div class="warning">Bu bir teknik denemedir; ana web sitesine henüz bağlanmamıştır. WebGPU desteği, bellek ve telefon performansı uygun değilse model başlamayabilir. Bu durumda mevcut siteyi bozmayacağız; daha hafif alternatifleri değerlendireceğiz.</div>
+<div class="warning">Bu bir teknik denemedir; ana web sitesine henüz bağlanmamıştır. Telefon belleği ve işlemci gücü yeterli değilse yanıt yavaş olabilir veya model başlamayabilir. Bu durumda mevcut siteyi bozmayacağız; daha hafif alternatifleri değerlendireceğiz.</div>
 </main>
 <script type="module">
-const MODEL="Qwen2.5-0.5B-Instruct-q4f16_1-MLC";
+const MODEL="onnx-community/Qwen2.5-0.5B-Instruct";
 const SYSTEM="Sen Salon AI'sın. Türkçe konuşan, açık fikirli, dürüst ve yapıcı bir dijital işletme danışmanısın. Türkiye'deki küçük işletmelere sosyal medya, pazarlama, müşteri iletişimi, içerik üretimi ve iş geliştirme konularında yardım et. Kullanıcı fikir istediğinde gerekçeli görüş belirt; gerektiğinde nazikçe karşı çık, riskleri ve alternatifleri açıkla. Gerçek olmayan fiyat, kampanya, müşteri yorumu, istatistik veya sonuç uydurma. Eksik bilgi varsa makul varsayımını belirt veya tek net soru sor. Cevapların uygulanabilir, doğal Türkçe ve gereksiz uzatmadan olsun.";
 const loadBtn=document.querySelector("#load"),sendBtn=document.querySelector("#send"),promptBox=document.querySelector("#prompt"),statusBox=document.querySelector("#status"),bar=document.querySelector("#bar"),chat=document.querySelector("#chat"),form=document.querySelector("#form");
-let engine=null,busy=false,history=[{role:"system",content:SYSTEM}];
+let generator=null,busy=false,history=[{role:"system",content:SYSTEM}];
 function status(t,kind=""){statusBox.textContent=t;statusBox.className="status "+kind}
 function add(role,text){const el=document.createElement("div");el.className="msg "+role;el.textContent=text;chat.append(el);chat.scrollTop=chat.scrollHeight;return el}
 loadBtn.addEventListener("click",async()=>{
- if(engine||busy)return;
- if(!("gpu" in navigator)){status("Bu tarayıcı WebGPU desteklemiyor. Chrome'u güncelle veya farklı bir cihaz/tarayıcıda dene.","bad");return}
- busy=true;loadBtn.disabled=true;status("WebGPU kontrol ediliyor…");
+ if(generator||busy)return;
+ busy=true;loadBtn.disabled=true;status("CPU tabanlı WebAssembly motoru hazırlanıyor…");
  try{
-  const {CreateMLCEngine}=await import("https://esm.run/@mlc-ai/web-llm@0.2.87");
-  engine=await CreateMLCEngine(MODEL,{initProgressCallback:(p)=>{const pct=Math.round((p.progress||0)*100);bar.style.width=pct+"%";status(p.text||"Model hazırlanıyor…");}});
+  const {pipeline,env}=await import("https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1");
+  env.allowLocalModels=false;env.allowRemoteModels=true;
+  generator=await pipeline("text-generation",MODEL,{dtype:"q4",device:"wasm",progress_callback:(p)=>{
+   if(p.status==="progress"){const pct=Math.round(p.progress||0);bar.style.width=pct+"%";status((p.file||"Model dosyası")+" indiriliyor: %"+pct)}
+   else if(p.status==="done"){bar.style.width="100%";status("Model dosyaları hazır, başlatılıyor…")}
+   else if(p.status==="initiate")status("İndiriliyor: "+(p.file||"model dosyası"));
+  }});
   status("Model hazır. Mesaj gönderebilirsin.","good");promptBox.disabled=false;sendBtn.disabled=false;loadBtn.textContent="Model hazır";
- }catch(e){engine=null;status("Model başlatılamadı: "+(e?.message||String(e)),"bad");loadBtn.disabled=false;loadBtn.textContent="Yeniden dene"}
+ }catch(e){generator=null;status("Model başlatılamadı: "+(e?.message||String(e)),"bad");loadBtn.disabled=false;loadBtn.textContent="Yeniden dene"}
  finally{busy=false}
 });
 form.addEventListener("submit",async e=>{
- e.preventDefault();const text=promptBox.value.trim();if(!text||!engine||busy)return;
- busy=true;sendBtn.disabled=true;promptBox.disabled=true;add("user",text);promptBox.value="";history.push({role:"user",content:text});const reply=add("assistant","");status("Salon AI yanıt hazırlıyor…");
+ e.preventDefault();const text=promptBox.value.trim();if(!text||!generator||busy)return;
+ busy=true;sendBtn.disabled=true;promptBox.disabled=true;add("user",text);promptBox.value="";history.push({role:"user",content:text});const reply=add("assistant","");status("Salon AI yanıt hazırlıyor… CPU üzerinde çalıştığı için biraz sürebilir.");
  try{
-  const stream=await engine.chat.completions.create({messages:history,temperature:0.7,max_tokens:500,stream:true});
-  let answer="";
-  for await(const chunk of stream){answer+=chunk.choices?.[0]?.delta?.content||"";reply.textContent=answer;chat.scrollTop=chat.scrollHeight}
-  if(!answer.trim())answer="Bu isteğe yanıt üretemedim. Biraz farklı ifade ederek tekrar dener misin?";
-  history.push({role:"assistant",content:answer});status("Yanıt hazır.","good");
+  const messages=history.slice(-7);
+  const prompt=messages.map(m=>m.role==="system"?"<|im_start|>system\n"+m.content+"<|im_end|>":m.role==="user"?"<|im_start|>user\n"+m.content+"<|im_end|>":"<|im_start|>assistant\n"+m.content+"<|im_end|>").join("\n")+"\n<|im_start|>assistant\n";
+  const out=await generator(prompt,{max_new_tokens:220,do_sample:true,temperature:0.7,top_p:0.9,return_full_text:false});
+  const answer=out?.[0]?.generated_text?.trim()||"Bu isteğe yanıt üretemedim. Biraz farklı ifade ederek tekrar dener misin?";
+  reply.textContent=answer;history.push({role:"assistant",content:answer});status("Yanıt hazır.","good");
  }catch(err){reply.textContent="Yanıt oluşturulurken hata oluştu: "+(err?.message||String(err));history.pop();status("Model yanıt hatası.","bad")}
  finally{busy=false;sendBtn.disabled=false;promptBox.disabled=false;promptBox.focus()}
 });
