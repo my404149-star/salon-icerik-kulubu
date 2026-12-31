@@ -7,9 +7,12 @@ const { createRateLimiter } = require('./rate-limit');
 test('allows requests up to the configured limit and then blocks', () => {
   let now = 1000;
   const check = createRateLimiter({ windowMs: 60_000, maxRequests: 2, now: () => now });
-  assert.equal(check('visitor-a').allowed, true);
-  assert.equal(check('visitor-a').remaining, 1);
-  assert.equal(check('visitor-a').allowed, true);
+  const first = check('visitor-a');
+  assert.equal(first.allowed, true);
+  assert.equal(first.remaining, 1);
+  const second = check('visitor-a');
+  assert.equal(second.allowed, true);
+  assert.equal(second.remaining, 0);
   const blocked = check('visitor-a');
   assert.equal(blocked.allowed, false);
   assert.equal(blocked.retryAfterSeconds, 60);
