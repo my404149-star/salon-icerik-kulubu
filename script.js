@@ -46,14 +46,14 @@ async function loadAccount(session) {
   authUserEmail.textContent = 'Hesap: ' + (sessionResult?.data?.user?.email || 'aktif');
   authMembership.textContent = response.ok
     ? (data.membership?.tier === 'vip' ? 'VIP Üyelik' : 'Ücretsiz Üyelik')
-    : 'Üyelik bağlantısı hazırlanıyor';
+    : 'Üyelik bilgisi şu anda alınamıyor';
   authForm.hidden = true;
   verifyForm.hidden = true;
   authUser.hidden = false;
   authState.textContent = 'Oturum açık';
   setAuthMessage(response.ok
     ? 'Giriş başarılı. Salon AI kullanıma hazır.'
-    : 'Giriş başarılı; asistan ve üyelik sunucusu henüz yapılandırılmadı.');
+    : 'Oturum açıldı; üyelik ve asistan bağlantısı şu anda kullanılamıyor. Lütfen biraz sonra tekrar deneyin.');
 }
 async function refreshAuth() {
   try {
