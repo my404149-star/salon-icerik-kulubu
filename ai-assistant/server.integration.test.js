@@ -119,6 +119,58 @@ test('allows CORS preflight from the configured origin', async () => {
   assert.equal(response.headers.get('access-control-allow-origin'), allowedOrigin);
 });
 
+
+test('configured auth rejects requests without a bearer token before contacting JWKS', async () => {
+  const port = await reservePort();
+  const url = 'http://127.0.0.1:' + port;
+  const authServer = spawn(process.execPath, [path.join(__dirname, 'server.js')], {
+    cwd: __dirname,
+    env: {
+      ...process.env,
+      PORT: String(port),
+      ALLOWED_ORIGIN: allowedOrigin,
+      NEON_AUTH_BASE_URL: 'https://auth.example.test/salon_ai/auth',
+      NEON_AUTH_JWKS_URL: 'https://auth.example.test/salon_ai/auth/.well-known/jwks.json',
+      DATABASE_URL: '',
+      MODEL_BASE_URL: '',
+      MODEL_NAME: ''
+    },
+    stdio: ['ignore', 'pipe', 'pipe']
+  });
+  let authOutput = '';
+  authServer.stdout.setEncoding('utf8');
+  authServer.stderr.setEncoding('utf8');
+  authServer.stdout.on('data', chunk => { authOutput += chunk; });
+  authServer.stderr.on('data', chunk => { authOutput += chunk; });
+
+  try {
+    const deadline = Date.now() + 10_000;
+    let ready = false;
+    while (Date.now() < deadline) {
+      if (authServer.exitCode !== null) {
+        throw new Error('Configured-auth server exited: ' + authOutput);
+      }
+      try {
+        const health = await fetch(url + '/health');
+        if (health.ok) { ready = true; break; }
+      } catch {}
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    assert.equal(ready, true, 'Configured-auth server should start');
+
+    const response = await fetch(url + '/api/account', {
+      headers: { Origin: allowedOrigin }
+    });
+    assert.equal(response.status, 401);
+    assert.match((await response.json()).error, /Oturum geçersiz/);
+  } finally {
+    if (authServer.exitCode === null) {
+      authServer.kill('SIGTERM');
+      await new Promise(resolve => authServer.once('exit', resolve));
+    }
+  }
+});
+
 test('returns 404 for an unknown API path', async () => {
   const response = await fetch(baseUrl + '/api/unknown', {
     headers: { Origin: allowedOrigin }
