@@ -1,4 +1,5 @@
-import { createAuthClient, BetterAuthVanillaAdapter } from 'https://esm.sh/@neon/auth';
+import { createAuthClient } from 'https://esm.sh/@neon/auth';
+import { BetterAuthVanillaAdapter } from 'https://esm.sh/@neon/auth/vanilla/adapters';
 
 const NEON_AUTH_URL = 'https://ep-orange-band-bhwhfvva.neonauth.c-10.eu-central-1.aws.neon.tech/salon_ai/auth';
 const authClient = createAuthClient(NEON_AUTH_URL, { adapter: BetterAuthVanillaAdapter({ fetchOptions: { credentials: 'include' } }) });
