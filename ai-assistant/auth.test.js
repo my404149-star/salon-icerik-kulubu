@@ -20,6 +20,24 @@ test('rejects an absent bearer token', async () => {
   );
 });
 
+test('reports remote JWKS network failures as an authentication dependency outage', async () => {
+  const server = http.createServer();
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const address = server.address();
+  const jwksUrl = 'http://127.0.0.1:' + address.port + '/jwks';
+  await new Promise(resolve => server.close(resolve));
+
+  await assert.rejects(
+    verifyAccessToken('not-a-valid-token', {
+      jwksUrl,
+      issuer: 'https://auth-network.example.test',
+      audience: 'https://auth-network.example.test'
+    }),
+    error => error.status === 503 && error.message === 'AUTH_PROVIDER_UNAVAILABLE'
+  );
+});
+
 test('verifies signed JWT and returns its user id', async () => {
   const { generateKeyPair, exportJWK, SignJWT } = await import('jose');
   const { privateKey, publicKey } = await generateKeyPair('EdDSA');
