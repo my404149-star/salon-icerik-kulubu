@@ -13,7 +13,7 @@ test('returns 503 when Neon Auth is not configured', async () => {
   );
 });
 
-test('rejects missing bearer token', async () => {
+test('rejects an absent bearer token', async () => {
   await assert.rejects(
     verifyAccessToken('', { jwksUrl: 'https://example.com/jwks', issuer: 'https://example.com' }),
     error => error.status === 401 && error.message === 'MISSING_BEARER_TOKEN'
