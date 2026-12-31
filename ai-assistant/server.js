@@ -5,6 +5,7 @@ const { createChatCompletion } = require('./model-provider');
 const { createRateLimiter } = require('./rate-limit');
 const { isAllowedOrigin } = require('./origin-policy');
 const { readJson } = require('./request-body');
+const { getClientIp } = require('./client-ip');
 
 const PORT = Number(process.env.PORT || 10000);
 const ALLOWED_ORIGIN = process.env.ALLOWED_ORIGIN || 'https://salon-icerik-kulubu.onrender.com';
@@ -27,12 +28,6 @@ function send(res, status, data, origin = ALLOWED_ORIGIN, extraHeaders = {}) {
     ...extraHeaders
   });
   res.end(status === 204 ? '' : JSON.stringify(data));
-}
-
-function getClientKey(req) {
-  const forwarded = req.headers['x-forwarded-for'];
-  if (typeof forwarded === 'string' && forwarded.trim()) return forwarded.split(',')[0].trim();
-  return req.socket.remoteAddress || 'unknown';
 }
 
 async function requestModel(sector, message) {
@@ -97,7 +92,7 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
-  const limit = rateLimit(getClientKey(req));
+  const limit = rateLimit(getClientIp(req));
   if (!limit.allowed) {
     send(res, 429, { error: 'Çok sık istek gönderildi. Lütfen biraz bekleyip tekrar deneyin.' }, origin, {
       'Retry-After': String(limit.retryAfterSeconds),
