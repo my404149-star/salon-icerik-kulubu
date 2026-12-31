@@ -57,3 +57,13 @@ test('rejects missing database and invalid user ids', async () => {
   await assert.rejects(getMembership(null, 'user-1'), error => error.status === 503);
   await assert.rejects(getMembership(fakeDatabase(null), ''), error => error.status === 401);
 });
+
+test('fails closed on malformed membership dates without throwing during serialization', async () => {
+  const membership = await getMembership(fakeDatabase({
+    tier: 'vip',
+    status: 'active',
+    starts_at: '2026-12-01T00:00:00Z',
+    expires_at: 'not-a-valid-date'
+  }), 'user-1', Date.parse('2026-12-31T00:00:00Z'));
+  assert.deepEqual(membership, { tier: 'free', status: 'inactive', expiresAt: null });
+});
