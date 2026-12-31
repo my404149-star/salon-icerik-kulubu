@@ -2,8 +2,8 @@
 
 const jwksResolvers = new Map();
 
-async function verifyAccessToken(token, { jwksUrl, issuer } = {}) {
-  if (!jwksUrl || !issuer) {
+async function verifyAccessToken(token, { jwksUrl, issuer, audience } = {}) {
+  if (!jwksUrl || !issuer || !audience) {
     const error = new Error('AUTH_NOT_CONFIGURED');
     error.status = 503;
     throw error;
@@ -22,7 +22,11 @@ async function verifyAccessToken(token, { jwksUrl, issuer } = {}) {
   }
 
   try {
-    const { payload } = await jwtVerify(token, jwks, { issuer, algorithms: ['EdDSA'] });
+    const { payload } = await jwtVerify(token, jwks, {
+      issuer,
+      audience,
+      algorithms: ['EdDSA']
+    });
     if (typeof payload.sub !== 'string' || !payload.sub) {
       const error = new Error('TOKEN_SUBJECT_MISSING');
       error.status = 401;
