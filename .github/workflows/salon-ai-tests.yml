@@ -26,7 +26,7 @@ jobs:
         with:
           node-version: '20'
       - name: Syntax check
-        run: node --check ai-assistant/server.js && node --check ai-assistant/model-provider.js && node --check ai-assistant/rate-limit.js && node --check ai-assistant/origin-policy.js && node --check ai-assistant/request-body.js && node --check ai-assistant/client-ip.js
+        run: node --check ai-assistant/server.js && node --check ai-assistant/model-provider.js && node --check ai-assistant/rate-limit.js && node --check ai-assistant/origin-policy.js && node --check ai-assistant/request-body.js && node --check ai-assistant/client-ip.js && node --check ai-assistant/auth.js
       - name: Run tests
         working-directory: ai-assistant
         run: npm test
