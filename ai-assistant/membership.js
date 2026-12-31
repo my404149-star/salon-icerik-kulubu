@@ -30,7 +30,7 @@ async function getMembership(database, userId, now = Date.now()) {
   return {
     tier: isVip ? 'vip' : 'free',
     status: currentlyActive ? 'active' : 'inactive',
-    expiresAt: expiresAt === null ? null : new Date(expiresAt).toISOString()
+    expiresAt: expiresAt === null || !Number.isFinite(expiresAt) ? null : new Date(expiresAt).toISOString()
   };
 }
 
