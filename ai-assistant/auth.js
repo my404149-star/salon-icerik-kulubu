@@ -17,7 +17,7 @@ async function verifyAccessToken(token, { jwksUrl, issuer, audience } = {}) {
   const { createRemoteJWKSet, jwtVerify } = await import('jose');
   let jwks = jwksResolvers.get(jwksUrl);
   if (!jwks) {
-    jwks = createRemoteJWKSet(new URL(jwksUrl));
+    jwks = createRemoteJWKSet(new URL(jwksUrl), { timeoutDuration: 5000 });
     jwksResolvers.set(jwksUrl, jwks);
   }
 
@@ -35,8 +35,17 @@ async function verifyAccessToken(token, { jwksUrl, issuer, audience } = {}) {
     return { userId: payload.sub, claims: payload };
   } catch (cause) {
     if (cause && cause.status) throw cause;
-    const error = new Error('INVALID_ACCESS_TOKEN');
-    error.status = 401;
+
+    // A remote key-set timeout, fetch/network failure, or unusable JWKS is
+    // an authentication dependency outage, not proof that the user's token
+    // is invalid. Keep genuine JWT/signature/key-selection failures as 401.
+    const dependencyUnavailable = cause && (
+      cause.code === 'ERR_JWKS_TIMEOUT' ||
+      cause.code === 'ERR_JWKS_INVALID' ||
+      cause instanceof TypeError
+    );
+    const error = new Error(dependencyUnavailable ? 'AUTH_PROVIDER_UNAVAILABLE' : 'INVALID_ACCESS_TOKEN');
+    error.status = dependencyUnavailable ? 503 : 401;
     throw error;
   }
 }
