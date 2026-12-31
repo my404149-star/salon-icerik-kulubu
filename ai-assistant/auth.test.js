@@ -29,7 +29,7 @@ test('reports remote JWKS network failures as an authentication dependency outag
   await new Promise(resolve => server.close(resolve));
 
   await assert.rejects(
-    verifyAccessToken('not-a-valid-token', {
+    verifyAccessToken('eyJhbGciOiJFZERTQSIsImtpZCI6Im5ldHdvcmsta2V5In0.eyJzdWIiOiJ1c2VyLTEyMyJ9.AA', {
       jwksUrl,
       issuer: 'https://auth-network.example.test',
       audience: 'https://auth-network.example.test'
