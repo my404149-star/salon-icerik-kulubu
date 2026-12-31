@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#17121f">
+<title>Salon AI | Yerel Yapay Zekâ Deneme Alanı</title>
+<style>
+:root{color-scheme:dark;--bg:#17121f;--panel:#211a2b;--panel2:#2b2136;--gold:#d9b56d;--cream:#f5eee2;--muted:#b8aebe;--line:#493b55;--good:#8dd6a7;--bad:#ff9c9c}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 85% 0,#382744 0,transparent 36%),var(--bg);color:var(--cream);font:16px/1.55 system-ui,-apple-system,Segoe UI,sans-serif;min-height:100vh}
+main{width:min(920px,100% - 28px);margin:0 auto;padding:28px 0 48px}.top{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:28px}.brand{display:flex;align-items:center;gap:12px}.mark{width:46px;height:46px;border:1px solid var(--gold);border-radius:14px;display:grid;place-items:center;color:var(--gold);font-weight:800}.brand b{display:block;letter-spacing:.02em}.brand small{color:var(--muted)}.tag{font-size:12px;border:1px solid var(--line);border-radius:99px;padding:7px 11px;color:var(--gold)}
+.hero h1{font-size:clamp(30px,6vw,48px);line-height:1.08;margin:0 0 12px;max-width:700px}.hero h1 span{color:var(--gold)}.hero p{color:var(--muted);max-width:700px;margin:0 0 24px}
+.card{background:linear-gradient(145deg,rgba(43,33,54,.96),rgba(33,26,43,.96));border:1px solid var(--line);border-radius:20px;padding:18px;margin:16px 0}.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.status{font-size:14px;color:var(--muted);min-height:24px}.status.good{color:var(--good)}.status.bad{color:var(--bad)}button,textarea{font:inherit}button{border:0;border-radius:12px;padding:12px 16px;background:var(--gold);color:#201827;font-weight:750;cursor:pointer}button:disabled{opacity:.45;cursor:not-allowed}.secondary{background:transparent;color:var(--cream);border:1px solid var(--line)}.chat{min-height:280px;max-height:52vh;overflow:auto;display:flex;flex-direction:column;gap:12px;padding:4px}.msg{padding:13px 15px;border-radius:15px;max-width:90%;white-space:pre-wrap;overflow-wrap:anywhere}.user{align-self:flex-end;background:#514064}.assistant{align-self:flex-start;background:#30263a;border:1px solid #493b55}.composer{display:grid;grid-template-columns:1fr auto;gap:10px;margin-top:14px}textarea{width:100%;min-height:68px;max-height:180px;resize:vertical;background:#17121f;color:var(--cream);border:1px solid var(--line);border-radius:13px;padding:13px;outline:none}textarea:focus{border-color:var(--gold)}.hint{font-size:13px;color:var(--muted);margin-top:10px}.progress{height:7px;background:#17121f;border-radius:10px;overflow:hidden;margin-top:9px}.bar{height:100%;width:0;background:var(--gold);transition:width .2s}.warning{border-left:3px solid var(--gold);padding:10px 13px;color:var(--muted);font-size:13px;margin-top:18px}
+@media(max-width:560px){main{width:calc(100% - 20px);padding-top:18px}.top{align-items:flex-start}.tag{font-size:10px}.card{padding:13px}.composer{grid-template-columns:1fr}.composer button{width:100%}.msg{max-width:96%}}
+</style>
+</head>
+<body><main>
+<header class="top"><div class="brand"><div class="mark">SA</div><div><b>SALON AI</b><small>Salon İçerik Kulübü · Deneme alanı</small></div></div><span class="tag">API ÜCRETİ YOK</span></header>
+<section class="hero"><h1>İşletmen için düşünen <span>Türkçe asistan.</span></h1><p>Bu deneyde dil modeli sunucuda değil, destekleyen cihazlarda doğrudan tarayıcı içinde çalışır. İlk model küçük seçildi; gerçek performansı telefonunda ölçmeden büyük vaat vermiyoruz.</p></section>
+<section class="card">
+<div class="row"><button id="load">Ücretsiz modeli cihazda başlat</button><button id="clear" class="secondary">Sohbeti temizle</button></div>
+<div id="status" class="status" role="status" aria-live="polite">Henüz model yüklenmedi. İlk indirme yaklaşık 1 GB veri kullanabilir; Wi-Fi önerilir.</div>
+<div class="progress"><div id="bar" class="bar"></div></div>
+<div class="hint" id="detail">Model: Qwen2.5 0.5B Instruct · WebGPU · Tarayıcı içi çalışma</div>
+</section>
+<section class="card">
+<div id="chat" class="chat" aria-live="polite"><div class="msg assistant">Merhaba! Ben Salon AI deneme sürümüyüm. Model yüklendikten sonra işletmen, sosyal medya içeriklerin, kampanyaların ve müşteri iletişimin hakkında konuşabiliriz.</div></div>
+<form id="form" class="composer"><textarea id="prompt" maxlength="2000" placeholder="Örneğin: Bir erkek berberi için 7 günlük Instagram içerik planı hazırla..." disabled></textarea><button id="send" disabled>Gönder</button></form>
+<div class="hint">Not: Sohbet bu sekmede tutulur. Sayfayı kapatınca sohbet geçmişi silinir. Model dosyaları tarayıcı önbelleğinde saklanabilir.</div>
+</section>
+<div class="warning">Bu bir teknik denemedir; ana web sitesine henüz bağlanmamıştır. WebGPU desteği, bellek ve telefon performansı uygun değilse model başlamayabilir. Bu durumda mevcut siteyi bozmayacağız; daha hafif alternatifleri değerlendireceğiz.</div>
+</main>
+<script type="module">
+const MODEL="Qwen2.5-0.5B-Instruct-q4f16_1-MLC";
+const SYSTEM="Sen Salon AI'sın. Türkçe konuşan, açık fikirli, dürüst ve yapıcı bir dijital işletme danışmanısın. Türkiye'deki küçük işletmelere sosyal medya, pazarlama, müşteri iletişimi, içerik üretimi ve iş geliştirme konularında yardım et. Kullanıcı fikir istediğinde gerekçeli görüş belirt; gerektiğinde nazikçe karşı çık, riskleri ve alternatifleri açıkla. Gerçek olmayan fiyat, kampanya, müşteri yorumu, istatistik veya sonuç uydurma. Eksik bilgi varsa makul varsayımını belirt veya tek net soru sor. Cevapların uygulanabilir, doğal Türkçe ve gereksiz uzatmadan olsun.";
+const loadBtn=document.querySelector("#load"),sendBtn=document.querySelector("#send"),promptBox=document.querySelector("#prompt"),statusBox=document.querySelector("#status"),bar=document.querySelector("#bar"),chat=document.querySelector("#chat"),form=document.querySelector("#form");
+let engine=null,busy=false,history=[{role:"system",content:SYSTEM}];
+function status(t,kind=""){statusBox.textContent=t;statusBox.className="status "+kind}
+function add(role,text){const el=document.createElement("div");el.className="msg "+role;el.textContent=text;chat.append(el);chat.scrollTop=chat.scrollHeight;return el}
+loadBtn.addEventListener("click",async()=>{
+ if(engine||busy)return;
+ if(!("gpu" in navigator)){status("Bu tarayıcı WebGPU desteklemiyor. Chrome'u güncelle veya farklı bir cihaz/tarayıcıda dene.","bad");return}
+ busy=true;loadBtn.disabled=true;status("WebGPU kontrol ediliyor…");
+ try{
+  const {CreateMLCEngine}=await import("https://esm.run/@mlc-ai/web-llm@0.2.87");
+  engine=await CreateMLCEngine(MODEL,{initProgressCallback:(p)=>{const pct=Math.round((p.progress||0)*100);bar.style.width=pct+"%";status(p.text||"Model hazırlanıyor…");}});
+  status("Model hazır. Mesaj gönderebilirsin.","good");promptBox.disabled=false;sendBtn.disabled=false;loadBtn.textContent="Model hazır";
+ }catch(e){engine=null;status("Model başlatılamadı: "+(e?.message||String(e)),"bad");loadBtn.disabled=false;loadBtn.textContent="Yeniden dene"}
+ finally{busy=false}
+});
+form.addEventListener("submit",async e=>{
+ e.preventDefault();const text=promptBox.value.trim();if(!text||!engine||busy)return;
+ busy=true;sendBtn.disabled=true;promptBox.disabled=true;add("user",text);promptBox.value="";history.push({role:"user",content:text});const reply=add("assistant","");status("Salon AI yanıt hazırlıyor…");
+ try{
+  const stream=await engine.chat.completions.create({messages:history,temperature:0.7,max_tokens:500,stream:true});
+  let answer="";
+  for await(const chunk of stream){answer+=chunk.choices?.[0]?.delta?.content||"";reply.textContent=answer;chat.scrollTop=chat.scrollHeight}
+  if(!answer.trim())answer="Bu isteğe yanıt üretemedim. Biraz farklı ifade ederek tekrar dener misin?";
+  history.push({role:"assistant",content:answer});status("Yanıt hazır.","good");
+ }catch(err){reply.textContent="Yanıt oluşturulurken hata oluştu: "+(err?.message||String(err));history.pop();status("Model yanıt hatası.","bad")}
+ finally{busy=false;sendBtn.disabled=false;promptBox.disabled=false;promptBox.focus()}
+});
+document.querySelector("#clear").addEventListener("click",()=>{history=[{role:"system",content:SYSTEM}];chat.innerHTML='<div class="msg assistant">Sohbet temizlendi. Yeni bir soruyla başlayabilirsin.</div>'});
+</script></body></html>
