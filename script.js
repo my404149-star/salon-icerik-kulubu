@@ -41,15 +41,19 @@ async function loadAccount(session) {
   if (!session?.token) throw new Error('Oturum anahtarı alınamadı. Lütfen yeniden giriş yapın.');
   const response = await fetch('https://salon-icerik-kulubu-ai.onrender.com/api/account', { headers: { Authorization: 'Bearer ' + session.token } });
   const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.error || 'Üyelik bilgisi alınamadı.');
+  if (!response.ok && response.status !== 503) throw new Error(data.error || 'Üyelik bilgisi alınamadı.');
   const sessionResult = await authClient.getSession();
   authUserEmail.textContent = 'Hesap: ' + (sessionResult?.data?.user?.email || 'aktif');
-  authMembership.textContent = data.membership?.tier === 'vip' ? 'VIP Üyelik' : 'Ücretsiz Üyelik';
+  authMembership.textContent = response.ok
+    ? (data.membership?.tier === 'vip' ? 'VIP Üyelik' : 'Ücretsiz Üyelik')
+    : 'Üyelik bağlantısı hazırlanıyor';
   authForm.hidden = true;
   verifyForm.hidden = true;
   authUser.hidden = false;
   authState.textContent = 'Oturum açık';
-  setAuthMessage('Giriş başarılı. Salon AI kullanıma hazır.');
+  setAuthMessage(response.ok
+    ? 'Giriş başarılı. Salon AI kullanıma hazır.'
+    : 'Giriş başarılı; asistan ve üyelik sunucusu henüz yapılandırılmadı.');
 }
 async function refreshAuth() {
   try {
