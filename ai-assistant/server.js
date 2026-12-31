@@ -3,6 +3,7 @@
 const http = require('node:http');
 const { createChatCompletion } = require('./model-provider');
 const { createRateLimiter } = require('./rate-limit');
+const { isAllowedOrigin } = require('./origin-policy');
 
 const PORT = Number(process.env.PORT || 10000);
 const ALLOWED_ORIGIN = process.env.ALLOWED_ORIGIN || 'https://salon-icerik-kulubu.onrender.com';
@@ -87,15 +88,36 @@ async function requestModel(sector, message) {
 }
 
 const server = http.createServer(async (req, res) => {
-  const origin = req.headers.origin || ALLOWED_ORIGIN;
-  if (req.method === 'OPTIONS') { send(res, 204, {}, origin); return; }
+  const requestOrigin = req.headers.origin;
+  const origin = isAllowedOrigin(requestOrigin, ALLOWED_ORIGIN) ? (requestOrigin || ALLOWED_ORIGIN) : ALLOWED_ORIGIN;
+
+  if (req.method === 'OPTIONS') {
+    if (!isAllowedOrigin(requestOrigin, ALLOWED_ORIGIN)) {
+      send(res, 403, { error: 'Bu kaynaktan erişime izin verilmiyor.' });
+      return;
+    }
+    send(res, 204, {}, origin);
+    return;
+  }
+
   if (req.method === 'GET' && req.url === '/health') {
+    if (!isAllowedOrigin(requestOrigin, ALLOWED_ORIGIN)) {
+      send(res, 403, { error: 'Bu kaynaktan erişime izin verilmiyor.' });
+      return;
+    }
     const mode = MODEL_BASE_URL && MODEL_NAME ? 'custom-model' : (LEGACY_OPENAI_KEY ? 'legacy-provider' : 'unconfigured');
     send(res, 200, { ok: true, configured: mode !== 'unconfigured', mode }, origin);
     return;
   }
-  if (req.method !== 'POST' || req.url !== '/api/assistant') { send(res, 404, { error: 'Bulunamadı.' }, origin); return; }
-  if (origin !== ALLOWED_ORIGIN) { send(res, 403, { error: 'Bu kaynaktan erişime izin verilmiyor.' }); return; }
+
+  if (req.method !== 'POST' || req.url !== '/api/assistant') {
+    send(res, 404, { error: 'Bulunamadı.' }, origin);
+    return;
+  }
+  if (!isAllowedOrigin(requestOrigin, ALLOWED_ORIGIN)) {
+    send(res, 403, { error: 'Bu kaynaktan erişime izin verilmiyor.' });
+    return;
+  }
 
   const limit = rateLimit(getClientKey(req));
   if (!limit.allowed) {
@@ -109,8 +131,12 @@ const server = http.createServer(async (req, res) => {
 
   try {
     const body = await readJson(req);
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      send(res, 400, { error: 'İstek gövdesi geçersiz.' }, origin);
+      return;
+    }
     const sector = String(body.sector || 'Genel işletme').trim().slice(0, 80);
-    const message = String(body.message || '').trim();
+    const message = typeof body.message === 'string' ? body.message.trim() : '';
     if (message.length < 3) { send(res, 400, { error: 'Lütfen sorunuzu biraz daha açıklayın.' }, origin); return; }
     if (message.length > 3000) { send(res, 413, { error: 'Mesaj çok uzun. Lütfen kısaltıp tekrar deneyin.' }, origin); return; }
     const answer = await requestModel(sector, message);
