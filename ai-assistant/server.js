@@ -72,8 +72,10 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
-  const isAccountRoute = req.method === 'GET' && req.url === '/api/account';
-  const isAssistantRoute = req.method === 'POST' && req.url === '/api/assistant';
+  let pathname = '';
+  try { pathname = new URL(req.url, 'http://localhost').pathname; } catch {}
+  const isAccountRoute = req.method === 'GET' && pathname === '/api/account';
+  const isAssistantRoute = req.method === 'POST' && pathname === '/api/assistant';
   if (!isAccountRoute && !isAssistantRoute) {
     send(res, 404, { error: 'Bulunamadı.' }, origin);
     return;
