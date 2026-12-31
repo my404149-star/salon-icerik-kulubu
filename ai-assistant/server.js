@@ -4,6 +4,7 @@ const http = require('node:http');
 const { createChatCompletion } = require('./model-provider');
 const { createRateLimiter } = require('./rate-limit');
 const { isAllowedOrigin } = require('./origin-policy');
+const { readJson } = require('./request-body');
 
 const PORT = Number(process.env.PORT || 10000);
 const ALLOWED_ORIGIN = process.env.ALLOWED_ORIGIN || 'https://salon-icerik-kulubu.onrender.com';
@@ -32,29 +33,6 @@ function getClientKey(req) {
   const forwarded = req.headers['x-forwarded-for'];
   if (typeof forwarded === 'string' && forwarded.trim()) return forwarded.split(',')[0].trim();
   return req.socket.remoteAddress || 'unknown';
-}
-
-function readJson(req, maxBytes = 12000) {
-  return new Promise((resolve, reject) => {
-    let raw = '';
-    let size = 0;
-    req.on('data', chunk => {
-      size += chunk.length;
-      if (size > maxBytes) {
-        const error = new Error('PAYLOAD_TOO_LARGE');
-        error.status = 413;
-        reject(error);
-        req.destroy();
-        return;
-      }
-      raw += chunk.toString('utf8');
-    });
-    req.on('end', () => {
-      try { resolve(JSON.parse(raw || '{}')); }
-      catch { const error = new Error('INVALID_JSON'); error.status = 400; reject(error); }
-    });
-    req.on('error', reject);
-  });
 }
 
 async function requestModel(sector, message) {
