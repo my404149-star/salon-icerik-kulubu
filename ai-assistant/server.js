@@ -62,7 +62,7 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
-  if (req.method === 'GET' && req.url === '/health') {
+  if (req.method === 'GET' && req.url.split('?')[0] === '/health') {
     if (!isAllowedOrigin(requestOrigin, ALLOWED_ORIGIN)) {
       send(res, 403, { error: 'Bu kaynaktan erişime izin verilmiyor.' });
       return;
