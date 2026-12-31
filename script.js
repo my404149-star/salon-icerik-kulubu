@@ -1,3 +1,128 @@
+import { createAuthClient } from 'https://esm.sh/@neon/auth';
+
+const NEON_AUTH_URL = 'https://ep-orange-band-bhwhfvva.neonauth.c-10.eu-central-1.aws.neon.tech/salon_ai/auth';
+const authClient = createAuthClient(NEON_AUTH_URL);
+const authForm = document.querySelector('#authForm');
+const verifyForm = document.querySelector('#verifyForm');
+const authMessage = document.querySelector('#authMessage');
+const authState = document.querySelector('#authState');
+const authName = document.querySelector('#authName');
+const authNameLabel = document.querySelector('#authNameLabel');
+const authEmail = document.querySelector('#authEmail');
+const authPassword = document.querySelector('#authPassword');
+const authOtp = document.querySelector('#authOtp');
+const authSubmit = document.querySelector('#authSubmit');
+const authUser = document.querySelector('#authUser');
+const authUserEmail = document.querySelector('#authUserEmail');
+const authMembership = document.querySelector('#authMembership');
+let authMode = 'signin';
+let pendingVerificationEmail = '';
+
+function setAuthMessage(message, isError = false) {
+  if (!authMessage) return;
+  authMessage.textContent = message;
+  authMessage.dataset.state = isError ? 'error' : 'info';
+}
+function setAuthMode(mode) {
+  authMode = mode;
+  document.querySelectorAll('[data-auth-mode]').forEach(button => button.classList.toggle('active', button.dataset.authMode === mode));
+  authName.hidden = mode !== 'signup';
+  authNameLabel.hidden = mode !== 'signup';
+  authPassword.autocomplete = mode === 'signup' ? 'new-password' : 'current-password';
+  authSubmit.textContent = mode === 'signup' ? 'Ücretsiz hesap oluştur' : 'Giriş yap';
+  setAuthMessage(mode === 'signup' ? 'Kayıt sonrası e-posta doğrulama kodu gönderilir.' : 'E-posta ve şifrenizle giriş yapın.');
+}
+async function getCurrentSession() {
+  const result = await authClient.getSession();
+  return result?.data?.session || null;
+}
+async function loadAccount(session) {
+  if (!session?.token) throw new Error('Oturum anahtarı alınamadı. Lütfen yeniden giriş yapın.');
+  const response = await fetch('https://salon-icerik-kulubu-ai.onrender.com/api/account', { headers: { Authorization: 'Bearer ' + session.token } });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || 'Üyelik bilgisi alınamadı.');
+  const sessionResult = await authClient.getSession();
+  authUserEmail.textContent = 'Hesap: ' + (sessionResult?.data?.user?.email || 'aktif');
+  authMembership.textContent = data.membership?.tier === 'vip' ? 'VIP Üyelik' : 'Ücretsiz Üyelik';
+  authForm.hidden = true;
+  verifyForm.hidden = true;
+  authUser.hidden = false;
+  authState.textContent = 'Oturum açık';
+  setAuthMessage('Giriş başarılı. Salon AI kullanıma hazır.');
+}
+async function refreshAuth() {
+  try {
+    const session = await getCurrentSession();
+    if (session?.token) await loadAccount(session);
+    else {
+      authForm.hidden = false;
+      authUser.hidden = true;
+      authState.textContent = 'Giriş yaparak asistanı kullanın.';
+      setAuthMessage('Giriş yapın veya ücretsiz hesap oluşturun.');
+    }
+  } catch (error) {
+    authForm.hidden = false;
+    authUser.hidden = true;
+    authState.textContent = 'Oturum kontrolü gerekli';
+    setAuthMessage(error.message || 'Oturum kontrol edilemedi.', true);
+  }
+}
+document.querySelectorAll('[data-auth-mode]').forEach(button => button.addEventListener('click', () => setAuthMode(button.dataset.authMode)));
+if (authForm) authForm.addEventListener('submit', async event => {
+  event.preventDefault();
+  authSubmit.disabled = true;
+  try {
+    const email = authEmail.value.trim();
+    const password = authPassword.value;
+    if (authMode === 'signup') {
+      await authClient.signUp.email({ name: authName.value.trim() || email.split('@')[0], email, password });
+      pendingVerificationEmail = email;
+      authForm.hidden = true;
+      verifyForm.hidden = false;
+      setAuthMessage('Doğrulama kodu e-posta adresinize gönderildi. Gelen kutunuzu ve spam klasörünü kontrol edin.');
+    } else {
+      await authClient.signIn.email({ email, password });
+      await refreshAuth();
+    }
+  } catch (error) {
+    setAuthMessage(error.message || 'İşlem tamamlanamadı. Bilgilerinizi kontrol edip tekrar deneyin.', true);
+  } finally {
+    authSubmit.disabled = false;
+  }
+});
+if (verifyForm) verifyForm.addEventListener('submit', async event => {
+  event.preventDefault();
+  const button = verifyForm.querySelector('button');
+  button.disabled = true;
+  try {
+    await authClient.emailOtp.verifyEmail({ email: pendingVerificationEmail || authEmail.value.trim(), otp: authOtp.value.trim() });
+    const session = await getCurrentSession();
+    if (session?.token) await loadAccount(session);
+    else {
+      verifyForm.hidden = true;
+      authForm.hidden = false;
+      setAuthMode('signin');
+      setAuthMessage('E-posta doğrulandı. Şimdi giriş yapabilirsiniz.');
+    }
+  } catch (error) {
+    setAuthMessage(error.message || 'Kod doğrulanamadı. Kodu kontrol edip tekrar deneyin.', true);
+  } finally {
+    button.disabled = false;
+  }
+});
+document.querySelector('#authSignOut')?.addEventListener('click', async () => {
+  try {
+    await authClient.signOut();
+    authUser.hidden = true;
+    authForm.hidden = false;
+    setAuthMode('signin');
+    setAuthMessage('Güvenli şekilde çıkış yapıldı.');
+  } catch (error) {
+    setAuthMessage(error.message || 'Çıkış yapılamadı.', true);
+  }
+});
+refreshAuth();
+
 const menuButton=document.querySelector('.nav-toggle');const nav=document.querySelector('.nav');if(menuButton&&nav){menuButton.addEventListener('click',()=>{const opened=nav.classList.toggle('open');menuButton.setAttribute('aria-expanded',String(opened));});nav.querySelectorAll('a').forEach(link=>link.addEventListener('click',()=>{nav.classList.remove('open');menuButton.setAttribute('aria-expanded','false');}));}
 const sectorSamples={
 beauty:{title:"Güzellik salonu içerikleri",intro:"Bakım hizmetlerinizi güven veren, temiz ve zarif bir görsel dille anlatın.",post:"Cilt bakımında size uygun bakım adımları",story:"Bugünün randevu saatleri ve hizmet hatırlatması",campaign:"Yeni müşterilere özel tanışma fırsatı"},
@@ -30,7 +155,8 @@ if(aiForm){aiForm.addEventListener('submit',async event=>{
  event.preventDefault();const submit=aiForm.querySelector('.ai-submit');const message=aiQuestion.value.trim();if(!message)return;
  submit.disabled=true;submit.textContent='Yanıt hazırlanıyor…';aiStatus.textContent='İşletmenize uygun yanıt hazırlanıyor.';aiAnswer.hidden=true;
  try{
-  const response=await fetch('https://salon-icerik-kulubu-ai.onrender.com/api/assistant',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sector:document.querySelector('#aiSector').value,message})});
+  const session=await getCurrentSession();if(!session?.token)throw new Error('Asistana soru sormak için önce giriş yapın.');
+  const response=await fetch('https://salon-icerik-kulubu-ai.onrender.com/api/assistant',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+session.token},body:JSON.stringify({sector:document.querySelector('#aiSector').value,message})});
   const data=await response.json();if(!response.ok)throw new Error(data.error||'Şu anda yanıt alınamadı.');
   aiAnswer.textContent=data.answer;aiAnswer.hidden=false;aiStatus.textContent='Yanıtınız hazır. İşletmenizin bilgilerine göre son kontrolü yapın.';
  }catch(error){aiStatus.textContent=error.message||'Bağlantı kurulamadı. Lütfen daha sonra tekrar deneyin.';}
