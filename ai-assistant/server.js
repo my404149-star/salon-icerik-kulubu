@@ -6,6 +6,7 @@ const { createRateLimiter } = require('./rate-limit');
 const { isAllowedOrigin } = require('./origin-policy');
 const { readJson } = require('./request-body');
 const { getClientIp } = require('./client-ip');
+const { verifyAccessToken } = require('./auth');
 
 const PORT = Number(process.env.PORT || 10000);
 const ALLOWED_ORIGIN = process.env.ALLOWED_ORIGIN || 'https://salon-icerik-kulubu.onrender.com';
@@ -13,6 +14,8 @@ const LEGACY_OPENAI_KEY = process.env.OPENAI_API_KEY || '';
 const LEGACY_OPENAI_MODEL = process.env.OPENAI_MODEL || 'gpt-4.1-mini';
 const MODEL_BASE_URL = process.env.MODEL_BASE_URL || '';
 const MODEL_NAME = process.env.MODEL_NAME || '';
+const NEON_AUTH_BASE_URL = process.env.NEON_AUTH_BASE_URL || '';
+const NEON_AUTH_JWKS_URL = process.env.NEON_AUTH_JWKS_URL || '';
 const RATE_LIMIT_WINDOW_MS = Number(process.env.RATE_LIMIT_WINDOW_MS || 60_000);
 const RATE_LIMIT_MAX_REQUESTS = Number(process.env.RATE_LIMIT_MAX_REQUESTS || 10);
 const rateLimit = createRateLimiter({ windowMs: RATE_LIMIT_WINDOW_MS, maxRequests: RATE_LIMIT_MAX_REQUESTS });
@@ -92,7 +95,18 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
-  const limit = rateLimit(getClientIp(req));
+  let identity;
+  try {
+    const authorization = req.headers.authorization || '';
+    const token = authorization.startsWith('Bearer ') ? authorization.slice(7).trim() : '';
+    identity = await verifyAccessToken(token, { jwksUrl: NEON_AUTH_JWKS_URL, issuer: NEON_AUTH_BASE_URL });
+  } catch (error) {
+    const status = error.status || 401;
+    send(res, status, { error: status === 503 ? 'Giriş sistemi henüz yapılandırılmadı.' : 'Oturum geçersiz veya süresi dolmuş. Lütfen yeniden giriş yapın.' }, origin);
+    return;
+  }
+
+  const limit = rateLimit(getClientIp(req) + ':' + identity.userId);
   if (!limit.allowed) {
     send(res, 429, { error: 'Çok sık istek gönderildi. Lütfen biraz bekleyip tekrar deneyin.' }, origin, {
       'Retry-After': String(limit.retryAfterSeconds),
