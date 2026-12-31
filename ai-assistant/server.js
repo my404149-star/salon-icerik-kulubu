@@ -2,6 +2,7 @@
 
 const http = require('node:http');
 const { createChatCompletion } = require('./model-provider');
+const { createRateLimiter } = require('./rate-limit');
 
 const PORT = Number(process.env.PORT || 10000);
 const ALLOWED_ORIGIN = process.env.ALLOWED_ORIGIN || 'https://salon-icerik-kulubu.onrender.com';
@@ -9,17 +10,27 @@ const LEGACY_OPENAI_KEY = process.env.OPENAI_API_KEY || '';
 const LEGACY_OPENAI_MODEL = process.env.OPENAI_MODEL || 'gpt-4.1-mini';
 const MODEL_BASE_URL = process.env.MODEL_BASE_URL || '';
 const MODEL_NAME = process.env.MODEL_NAME || '';
+const RATE_LIMIT_WINDOW_MS = Number(process.env.RATE_LIMIT_WINDOW_MS || 60_000);
+const RATE_LIMIT_MAX_REQUESTS = Number(process.env.RATE_LIMIT_MAX_REQUESTS || 10);
+const rateLimit = createRateLimiter({ windowMs: RATE_LIMIT_WINDOW_MS, maxRequests: RATE_LIMIT_MAX_REQUESTS });
 const SYSTEM_PROMPT = 'Sen Salon İçerik Kulübü’nün Türkçe konuşan dijital işletme asistanısın. Türkiye’deki küçük işletmelere sosyal medya, müşteri iletişimi, içerik planı ve tanıtım konusunda uygulanabilir destek verirsin. Kullanıcının sektörüne göre yanıt ver. Gerçek olmayan fiyat, kampanya, sonuç, müşteri yorumu veya işletme bilgisi uydurma; bilinmeyen alanları kullanıcıdan iste veya [fiyat] gibi yer tutucu kullan. Sağlık, hukuk ve finans konularında uzmanmış gibi kesin hüküm verme. Yanıltıcı reklam, sahte yorum veya garanti edilmiş kazanç/sonuç vaat etme. Türkçe, sıcak, profesyonel ve net cevap ver.';
 
-function send(res, status, data, origin = ALLOWED_ORIGIN) {
+function send(res, status, data, origin = ALLOWED_ORIGIN, extraHeaders = {}) {
   res.writeHead(status, {
     'Content-Type': 'application/json; charset=utf-8',
     'Access-Control-Allow-Origin': origin,
     'Access-Control-Allow-Methods': 'POST,OPTIONS,GET',
     'Access-Control-Allow-Headers': 'Content-Type',
-    'Vary': 'Origin'
+    'Vary': 'Origin',
+    ...extraHeaders
   });
   res.end(status === 204 ? '' : JSON.stringify(data));
+}
+
+function getClientKey(req) {
+  const forwarded = req.headers['x-forwarded-for'];
+  if (typeof forwarded === 'string' && forwarded.trim()) return forwarded.split(',')[0].trim();
+  return req.socket.remoteAddress || 'unknown';
 }
 
 function readJson(req, maxBytes = 12000) {
@@ -85,6 +96,17 @@ const server = http.createServer(async (req, res) => {
   }
   if (req.method !== 'POST' || req.url !== '/api/assistant') { send(res, 404, { error: 'Bulunamadı.' }, origin); return; }
   if (origin !== ALLOWED_ORIGIN) { send(res, 403, { error: 'Bu kaynaktan erişime izin verilmiyor.' }); return; }
+
+  const limit = rateLimit(getClientKey(req));
+  if (!limit.allowed) {
+    send(res, 429, { error: 'Çok sık istek gönderildi. Lütfen biraz bekleyip tekrar deneyin.' }, origin, {
+      'Retry-After': String(limit.retryAfterSeconds),
+      'X-RateLimit-Limit': String(RATE_LIMIT_MAX_REQUESTS),
+      'X-RateLimit-Remaining': '0'
+    });
+    return;
+  }
+
   try {
     const body = await readJson(req);
     const sector = String(body.sector || 'Genel işletme').trim().slice(0, 80);
@@ -92,7 +114,10 @@ const server = http.createServer(async (req, res) => {
     if (message.length < 3) { send(res, 400, { error: 'Lütfen sorunuzu biraz daha açıklayın.' }, origin); return; }
     if (message.length > 3000) { send(res, 413, { error: 'Mesaj çok uzun. Lütfen kısaltıp tekrar deneyin.' }, origin); return; }
     const answer = await requestModel(sector, message);
-    send(res, 200, { answer }, origin);
+    send(res, 200, { answer }, origin, {
+      'X-RateLimit-Limit': String(RATE_LIMIT_MAX_REQUESTS),
+      'X-RateLimit-Remaining': String(limit.remaining)
+    });
   } catch (error) {
     const status = error.status || (error.name === 'TimeoutError' || error.name === 'AbortError' ? 504 : 502);
     console.error('Salon AI request failed:', error.message);
@@ -105,7 +130,7 @@ const server = http.createServer(async (req, res) => {
           : status === 400
             ? 'Mesaj biçimi geçersiz.'
             : 'Yapay zekâ yanıtı alınamadı. Lütfen tekrar deneyin.';
-    send(res, status >= 500 ? status : status, { error: publicMessage }, origin);
+    send(res, status, { error: publicMessage }, origin);
   }
 });
 
