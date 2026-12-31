@@ -38,8 +38,8 @@ async function getCurrentSession() {
   return result?.data?.session || null;
 }
 async function loadAccount(session) {
-  if (!session?.access_token) throw new Error('Oturum anahtarı alınamadı. Lütfen yeniden giriş yapın.');
-  const response = await fetch('https://salon-icerik-kulubu-ai.onrender.com/api/account', { headers: { Authorization: 'Bearer ' + session.access_token } });
+  if (!session?.token) throw new Error('Oturum anahtarı alınamadı. Lütfen yeniden giriş yapın.');
+  const response = await fetch('https://salon-icerik-kulubu-ai.onrender.com/api/account', { headers: { Authorization: 'Bearer ' + session.token } });
   const data = await response.json().catch(() => ({}));
   if (!response.ok && response.status !== 503) throw new Error(data.error || 'Üyelik bilgisi alınamadı.');
   const sessionResult = await authClient.getSession();
@@ -58,7 +58,7 @@ async function loadAccount(session) {
 async function refreshAuth() {
   try {
     const session = await getCurrentSession();
-    if (session?.access_token) await loadAccount(session);
+    if (session?.token) await loadAccount(session);
     else {
       authForm.hidden = false;
       authUser.hidden = true;
@@ -102,7 +102,7 @@ if (verifyForm) verifyForm.addEventListener('submit', async event => {
   try {
     await authClient.emailOtp.verifyEmail({ email: pendingVerificationEmail || authEmail.value.trim(), otp: authOtp.value.trim() });
     const session = await getCurrentSession();
-    if (session?.access_token) await loadAccount(session);
+    if (session?.token) await loadAccount(session);
     else {
       verifyForm.hidden = true;
       authForm.hidden = false;
@@ -160,8 +160,8 @@ if(aiForm){aiForm.addEventListener('submit',async event=>{
  event.preventDefault();const submit=aiForm.querySelector('.ai-submit');const message=aiQuestion.value.trim();if(!message)return;
  submit.disabled=true;submit.textContent='Yanıt hazırlanıyor…';aiStatus.textContent='İşletmenize uygun yanıt hazırlanıyor.';aiAnswer.hidden=true;
  try{
-  const session=await getCurrentSession();if(!session?.access_token)throw new Error('Asistana soru sormak için önce giriş yapın.');
-  const response=await fetch('https://salon-icerik-kulubu-ai.onrender.com/api/assistant',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+session.access_token},body:JSON.stringify({sector:document.querySelector('#aiSector').value,message})});
+  const session=await getCurrentSession();if(!session?.token)throw new Error('Asistana soru sormak için önce giriş yapın.');
+  const response=await fetch('https://salon-icerik-kulubu-ai.onrender.com/api/assistant',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+session.token},body:JSON.stringify({sector:document.querySelector('#aiSector').value,message})});
   const data=await response.json();if(!response.ok)throw new Error(data.error||'Şu anda yanıt alınamadı.');
   aiAnswer.textContent=data.answer;aiAnswer.hidden=false;aiStatus.textContent='Yanıtınız hazır. İşletmenizin bilgilerine göre son kontrolü yapın.';
  }catch(error){aiStatus.textContent=error.message||'Bağlantı kurulamadı. Lütfen daha sonra tekrar deneyin.';}
