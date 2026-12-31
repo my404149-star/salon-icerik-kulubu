@@ -3,6 +3,9 @@ on:
   pull_request:
     paths:
       - 'ai-assistant/**'
+      - 'index.html'
+      - 'script.js'
+      - 'styles.css'
       - '.github/workflows/salon-ai-tests.yml'
   push:
     branches:
