@@ -1,0 +1,37 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { createRateLimiter } = require('./rate-limit');
+
+test('allows requests up to the configured limit and then blocks', () => {
+  let now = 1000;
+  const check = createRateLimiter({ windowMs: 60_000, maxRequests: 2, now: () => now });
+  assert.equal(check('visitor-a').allowed, true);
+  assert.equal(check('visitor-a').remaining, 1);
+  assert.equal(check('visitor-a').allowed, true);
+  const blocked = check('visitor-a');
+  assert.equal(blocked.allowed, false);
+  assert.equal(blocked.retryAfterSeconds, 60);
+});
+
+test('uses separate buckets for different visitors', () => {
+  const check = createRateLimiter({ maxRequests: 1 });
+  assert.equal(check('visitor-a').allowed, true);
+  assert.equal(check('visitor-b').allowed, true);
+  assert.equal(check('visitor-a').allowed, false);
+});
+
+test('resets a visitor bucket after its time window', () => {
+  let now = 1000;
+  const check = createRateLimiter({ windowMs: 1000, maxRequests: 1, now: () => now });
+  assert.equal(check('visitor-a').allowed, true);
+  assert.equal(check('visitor-a').allowed, false);
+  now = 2000;
+  assert.equal(check('visitor-a').allowed, true);
+});
+
+test('rejects invalid limiter settings', () => {
+  assert.throws(() => createRateLimiter({ windowMs: 0 }), /windowMs/);
+  assert.throws(() => createRateLimiter({ maxRequests: 0 }), /maxRequests/);
+});
