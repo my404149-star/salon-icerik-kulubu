@@ -1,7 +1,8 @@
 'use strict';
 
 function getProviderConfig(env = process.env) {
-  const baseUrl = String(env.MODEL_BASE_URL || '').trim().replace(/\\/+$/, '');
+  let baseUrl = String(env.MODEL_BASE_URL || '').trim();
+  while (baseUrl.endsWith('/')) baseUrl = baseUrl.slice(0, -1);
   const model = String(env.MODEL_NAME || '').trim();
   const apiKey = String(env.MODEL_API_KEY || '').trim();
   if (!baseUrl) throw new Error('MODEL_BASE_URL is not configured');
