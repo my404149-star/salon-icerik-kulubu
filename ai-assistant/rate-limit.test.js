@@ -37,4 +37,25 @@ test('resets a visitor bucket after its time window', () => {
 test('rejects invalid limiter settings', () => {
   assert.throws(() => createRateLimiter({ windowMs: 0 }), /windowMs/);
   assert.throws(() => createRateLimiter({ maxRequests: 0 }), /maxRequests/);
+  assert.throws(() => createRateLimiter({ maxBuckets: 0 }), /maxBuckets/);
+});
+
+test('does not grow beyond the configured bucket capacity', () => {
+  let now = 1000;
+  const check = createRateLimiter({ windowMs: 5000, maxBuckets: 2, now: () => now });
+  assert.equal(check('visitor-a').allowed, true);
+  assert.equal(check('visitor-b').allowed, true);
+  const full = check('visitor-c');
+  assert.equal(full.allowed, false);
+  assert.equal(full.reason, 'capacity');
+  assert.equal(full.retryAfterSeconds, 5);
+  assert.equal(check('visitor-a').allowed, true);
+});
+
+test('reclaims expired buckets before admitting a new visitor', () => {
+  let now = 1000;
+  const check = createRateLimiter({ windowMs: 1000, maxBuckets: 1, now: () => now });
+  assert.equal(check('visitor-a').allowed, true);
+  now = 2000;
+  assert.equal(check('visitor-b').allowed, true);
 });
