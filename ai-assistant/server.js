@@ -16,6 +16,7 @@ const MODEL_BASE_URL = process.env.MODEL_BASE_URL || '';
 const MODEL_NAME = process.env.MODEL_NAME || '';
 const NEON_AUTH_BASE_URL = process.env.NEON_AUTH_BASE_URL || '';
 const NEON_AUTH_ISSUER = NEON_AUTH_BASE_URL ? new URL(NEON_AUTH_BASE_URL).origin : '';
+const NEON_AUTH_AUDIENCE = NEON_AUTH_ISSUER;
 const NEON_AUTH_JWKS_URL = process.env.NEON_AUTH_JWKS_URL || '';
 const RATE_LIMIT_WINDOW_MS = Number(process.env.RATE_LIMIT_WINDOW_MS || 60_000);
 const RATE_LIMIT_MAX_REQUESTS = Number(process.env.RATE_LIMIT_MAX_REQUESTS || 10);
@@ -86,7 +87,7 @@ const server = http.createServer(async (req, res) => {
   try {
     const authorization = req.headers.authorization || '';
     const token = authorization.startsWith('Bearer ') ? authorization.slice(7).trim() : '';
-    identity = await verifyAccessToken(token, { jwksUrl: NEON_AUTH_JWKS_URL, issuer: NEON_AUTH_ISSUER });
+    identity = await verifyAccessToken(token, { jwksUrl: NEON_AUTH_JWKS_URL, issuer: NEON_AUTH_ISSUER, audience: NEON_AUTH_AUDIENCE });
   } catch (error) {
     const status = error.status || 401;
     send(res, status, { error: status === 503 ? 'Giriş sistemi henüz yapılandırılmadı.' : 'Oturum geçersiz veya süresi dolmuş. Lütfen yeniden giriş yapın.' }, origin);
