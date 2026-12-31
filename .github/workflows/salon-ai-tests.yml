@@ -12,6 +12,9 @@ on:
       - salon-ai-scalable-foundation
     paths:
       - 'ai-assistant/**'
+      - 'script.js'
+      - 'index.html'
+      - 'styles.css'
       - '.github/workflows/salon-ai-tests.yml'
   workflow_dispatch:
 
