@@ -44,3 +44,19 @@ test('does not require an API key for a self-hosted local model', async () => {
   });
   assert.equal(answer, 'Selam!');
 });
+
+test('surfaces upstream HTTP status without exposing response body', async () => {
+  await assert.rejects(createChatCompletion({
+    env: { MODEL_BASE_URL: 'https://inference.example', MODEL_NAME: 'salon-test' },
+    messages: [{ role: 'user', content: 'Merhaba' }],
+    fetchImpl: async () => ({ ok: false, status: 429, json: async () => ({ error: { message: 'private provider detail' } }) })
+  }), error => error.status === 429 && !error.message.includes('private provider detail'));
+});
+
+test('rejects an empty model answer', async () => {
+  await assert.rejects(createChatCompletion({
+    env: { MODEL_BASE_URL: 'https://inference.example', MODEL_NAME: 'salon-test' },
+    messages: [{ role: 'user', content: 'Merhaba' }],
+    fetchImpl: async () => ({ ok: true, status: 200, json: async () => ({ choices: [{ message: { content: '  ' } }] }) })
+  }), /empty answer/);
+});
