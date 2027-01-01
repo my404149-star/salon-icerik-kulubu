@@ -102,6 +102,22 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
+  // Every AI capability requires an active membership; the account endpoint remains
+  // available so users can inspect their current membership state.
+  if (!isAccountRoute) {
+    try {
+      const membership = await getMembership(db, identity.userId);
+      if (membership.status !== 'active') {
+        send(res, 403, { error: 'Üyeliğiniz şu anda etkin değil. Destek için bizimle iletişime geçin.' }, origin);
+        return;
+      }
+    } catch (error) {
+      console.error('Salon AI membership check failed:', error.message);
+      send(res, error.status || 503, { error: 'Üyelik bilgisi doğrulanamadı. Lütfen biraz sonra tekrar deneyin.' }, origin);
+      return;
+    }
+  }
+
   if (isLiveStatusRoute) {
     send(res, 200, { enabled: process.env.OPENAI_LIVE_ENABLED === 'true' }, origin, { 'Cache-Control': 'private, no-store' });
     return;
@@ -191,19 +207,6 @@ const server = http.createServer(async (req, res) => {
     } catch (error) {
       send(res, error.status || 503, { error: 'Üyelik bilgisi şu anda alınamıyor.' }, origin);
     }
-    return;
-  }
-
-  let membership;
-  try {
-    membership = await getMembership(db, identity.userId);
-  } catch (error) {
-    console.error('Salon AI membership check failed:', error.message);
-    send(res, error.status || 503, { error: 'Üyelik bilgisi doğrulanamadı. Lütfen biraz sonra tekrar deneyin.' }, origin);
-    return;
-  }
-  if (membership.status !== 'active') {
-    send(res, 403, { error: 'Üyeliğiniz şu anda etkin değil. Destek için bizimle iletişime geçin.' }, origin);
     return;
   }
 
