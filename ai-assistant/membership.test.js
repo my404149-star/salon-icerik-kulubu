@@ -12,7 +12,7 @@ function fakeDatabase(initialRow) {
     async query(sql, params) {
       calls.push({ sql, params });
       assert.deepEqual(params, ['user-1']);
-      if (/^INSERT INTO public\\.app_memberships/i.test(sql)) {
+      if (/^INSERT INTO public\.app_memberships/i.test(sql)) {
         if (!row) {
           row = {
             tier: 'free',
@@ -23,7 +23,7 @@ function fakeDatabase(initialRow) {
         }
         return { rows: [], rowCount: 1 };
       }
-      assert.match(sql, /WHERE user_id = \\$1/);
+      assert.match(sql, /WHERE user_id = \$1/);
       return { rows: row ? [row] : [] };
     }
   };
@@ -34,8 +34,8 @@ test('persists a default free membership record for a new authenticated user', a
   const membership = await getMembership(database, 'user-1', Date.parse('2026-12-31T00:00:00Z'));
   assert.deepEqual(membership, { tier: 'free', status: 'active', expiresAt: null });
   assert.equal(database.calls.length, 2);
-  assert.match(database.calls[0].sql, /INSERT INTO public\\.app_memberships/);
-  assert.match(database.calls[0].sql, /ON CONFLICT \\(user_id\\) DO NOTHING/);
+  assert.match(database.calls[0].sql, /INSERT INTO public\.app_memberships/);
+  assert.match(database.calls[0].sql, /ON CONFLICT \(user_id\) DO NOTHING/);
 });
 
 test('keeps an existing active VIP membership unchanged', async () => {
@@ -48,7 +48,7 @@ test('keeps an existing active VIP membership unchanged', async () => {
   const membership = await getMembership(database, 'user-1', Date.parse('2026-12-31T00:00:00Z'));
   assert.equal(membership.tier, 'vip');
   assert.equal(membership.status, 'active');
-  assert.match(database.calls[0].sql, /ON CONFLICT \\(user_id\\) DO NOTHING/);
+  assert.match(database.calls[0].sql, /ON CONFLICT \(user_id\) DO NOTHING/);
 });
 
 test('downgrades expired VIP membership to active free access', async () => {
@@ -92,7 +92,7 @@ test('fails closed on malformed membership dates without throwing during seriali
 test('fails closed if the database does not return the inserted membership row', async () => {
   const database = {
     async query(sql) {
-      if (/^INSERT INTO public\\.app_memberships/i.test(sql)) return { rows: [] };
+      if (/^INSERT INTO public\.app_memberships/i.test(sql)) return { rows: [] };
       return { rows: [] };
     }
   };
