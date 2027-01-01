@@ -54,6 +54,7 @@ async function loadAccount(session) {
   setAuthMessage(response.ok
     ? 'Giriş başarılı. Salon AI kullanıma hazır.'
     : 'Oturum açıldı; üyelik ve asistan bağlantısı şu anda kullanılamıyor. Lütfen biraz sonra tekrar deneyin.');
+  refreshLiveAvailability(session.token);
 }
 async function refreshAuth() {
   try {
@@ -63,6 +64,7 @@ async function refreshAuth() {
       authForm.hidden = false;
       authUser.hidden = true;
       authState.textContent = 'Oturum kapalı';
+      const liveStart = document.querySelector('#aiLiveStart'); if (liveStart) liveStart.hidden = true;
       setAuthMessage('Giriş yapın veya ücretsiz hesap oluşturun.');
     }
   } catch (error) {
@@ -118,6 +120,8 @@ if (verifyForm) verifyForm.addEventListener('submit', async event => {
 document.querySelector('#authSignOut')?.addEventListener('click', async () => {
   try {
     await authClient.signOut();
+    stopLiveConversation();
+    const liveStart = document.querySelector('#aiLiveStart'); if (liveStart) liveStart.hidden = true;
     authUser.hidden = true;
     verifyForm.hidden = true;
     authForm.hidden = false;
@@ -203,6 +207,80 @@ const aiAnswer=document.querySelector('#aiAnswer');
 const aiReset=document.querySelector('#aiReset');
 const aiMic=document.querySelector('#aiMic');
 const aiSpeak=document.querySelector('#aiSpeak');
+const aiLiveStart=document.querySelector('#aiLiveStart');
+const aiLiveStop=document.querySelector('#aiLiveStop');
+const aiLiveTranscript=document.querySelector('#aiLiveTranscript');
+let livePeerConnection=null,liveMicrophoneStream=null,liveDataChannel=null,liveRemoteAudio=null;
+let liveInputSegments=[],liveInputCaption='',liveOutputCaption='',liveSessionToken='',liveDelegationSequence=0;
+let liveSessionStartedResolve=null,liveSessionStartedReject=null;
+async function refreshLiveAvailability(accessToken){
+ if(!aiLiveStart)return;
+ try{const response=await fetch('https://salon-icerik-kulubu-ai.onrender.com/api/live/status',{headers:{Authorization:'Bearer '+accessToken},cache:'no-store'});const data=await response.json().catch(()=>({}));aiLiveStart.hidden=!(response.ok&&data.enabled===true);}catch{aiLiveStart.hidden=true;}
+}
+function updateLiveTranscript(){
+ if(!aiLiveTranscript)return;const parts=[];if(liveInputCaption)parts.push('Siz: '+liveInputCaption);if(liveOutputCaption)parts.push('Asistan: '+liveOutputCaption);aiLiveTranscript.textContent=parts.join(' · ');aiLiveTranscript.hidden=parts.length===0;
+}
+function sendLiveEvent(event){if(!liveDataChannel||liveDataChannel.readyState!=='open')throw new Error('Canlı bağlantı hazır değil.');liveDataChannel.send(JSON.stringify(event));}
+function waitForIceGathering(peer,timeoutMs=8000){
+ if(peer.iceGatheringState==='complete')return Promise.resolve();
+ return new Promise(resolve=>{const finish=()=>{clearTimeout(timer);peer.removeEventListener('icegatheringstatechange',check);resolve();};const check=()=>{if(peer.iceGatheringState==='complete')finish();};const timer=setTimeout(finish,timeoutMs);peer.addEventListener('icegatheringstatechange',check);});
+}
+async function handleLiveDelegation(event){
+ const delegationId=event?.delegation?.id;if(!delegationId)return;
+ const message=liveInputSegments.splice(0).map(part=>part.delta).join('').trim();
+ try{
+  sendLiveEvent({type:'session.thinking.append',event_id:'quiet_'+(++liveDelegationSequence),delegation_id:delegationId,content:''});
+  if(!message){sendLiveEvent({type:'session.commentary.append',event_id:'missing_'+(++liveDelegationSequence),delegation_id:delegationId,content:'Kullanıcının son isteği net olarak çözümlenemedi. Türkçe olarak isteğini bir kez daha söylemesini rica et.'});return;}
+  const response=await fetch('https://salon-icerik-kulubu-ai.onrender.com/api/assistant',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+liveSessionToken},body:JSON.stringify({sector:document.querySelector('#aiSector')?.value||'Genel işletme',message,history:aiConversation})});
+  const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||'İşletme asistanına ulaşılamadı.');
+  aiConversation.push({role:'user',content:message},{role:'assistant',content:data.answer});if(aiConversation.length>10)aiConversation=aiConversation.slice(-10);renderAiConversation();
+  sendLiveEvent({type:'session.commentary.append',event_id:'result_'+(++liveDelegationSequence),delegation_id:delegationId,content:String(data.answer).slice(0,1800)});
+ }catch(error){
+  try{sendLiveEvent({type:'session.commentary.append',event_id:'error_'+(++liveDelegationSequence),delegation_id:delegationId,content:'İşletme bilgilerine şu anda ulaşamadım. Kullanıcıya bunu kısa ve doğal Türkçe ile açıkla; tamamlanmamış bir işi tamamlandı gibi anlatma.'});}catch{}
+  aiStatus.textContent=error.message||'İşletme bilgisi alınamadı.';
+ }
+}
+function handleLiveEvent(event){
+ if(!event||typeof event.type!=='string')return;
+ if(event.type==='session.started'){if(liveSessionStartedResolve){liveSessionStartedResolve();liveSessionStartedResolve=null;liveSessionStartedReject=null;}aiStatus.textContent='Canlı sohbet başladı. Seni dinliyorum.';return;}
+ if(event.type==='session.input_transcript.delta'){liveInputSegments.push({delta:String(event.delta||''),start_ms:event.start_ms||0,end_ms:event.end_ms||0});liveInputCaption+=String(event.delta||'');updateLiveTranscript();return;}
+ if(event.type==='session.output_transcript.delta'){liveOutputCaption+=String(event.delta||'');updateLiveTranscript();return;}
+ if(event.type==='session.delegation.created'){handleLiveDelegation(event);return;}
+ if(event.type==='error')aiStatus.textContent=event.error?.message||'Canlı sohbet sırasında bir hata oluştu.';
+}
+async function startLiveConversation(){
+ if(!aiLiveStart||livePeerConnection)return;aiLiveStart.disabled=true;aiStatus.textContent='Canlı ses bağlantısı hazırlanıyor…';
+ try{
+  const authSession=await getCurrentSession();if(!authSession?.token)throw new Error('Canlı sohbet için önce giriş yapmalısın.');liveSessionToken=authSession.token;
+  liveMicrophoneStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
+  livePeerConnection=new RTCPeerConnection();liveRemoteAudio=new Audio();liveRemoteAudio.autoplay=true;
+  livePeerConnection.ontrack=event=>{liveRemoteAudio.srcObject=event.streams[0];liveRemoteAudio.play().catch(()=>{aiStatus.textContent='Sesi duymak için sayfaya bir kez dokun.';});};
+  liveMicrophoneStream.getTracks().forEach(track=>livePeerConnection.addTrack(track,liveMicrophoneStream));
+  liveDataChannel=livePeerConnection.createDataChannel('oai-events');
+  liveDataChannel.addEventListener('message',e=>{try{handleLiveEvent(JSON.parse(e.data));}catch(error){console.warn('Live event parse failed',error);}});
+  liveDataChannel.addEventListener('open',()=>{aiStatus.textContent='Canlı bağlantı kuruldu. Seni dinliyorum.';});
+  const offer=await livePeerConnection.createOffer();await livePeerConnection.setLocalDescription(offer);await waitForIceGathering(livePeerConnection);
+  const response=await fetch('https://salon-icerik-kulubu-ai.onrender.com/api/live/session',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+liveSessionToken},body:JSON.stringify({sdp:livePeerConnection.localDescription.sdp})});
+  const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||'Canlı ses oturumu oluşturulamadı.');if(!data.transport?.sdp)throw new Error('Canlı ses sunucusundan bağlantı yanıtı alınamadı.');
+  const started=new Promise((resolve,reject)=>{liveSessionStartedResolve=resolve;liveSessionStartedReject=reject;setTimeout(()=>{if(liveSessionStartedReject){liveSessionStartedReject(new Error('Canlı ses bağlantısı zaman aşımına uğradı.'));liveSessionStartedResolve=null;liveSessionStartedReject=null;}},15000);});
+  await livePeerConnection.setRemoteDescription({type:'answer',sdp:data.transport.sdp});await started;
+  aiLiveStart.hidden=true;aiLiveStop.hidden=false;aiLiveStop.disabled=false;liveInputSegments=[];liveInputCaption='';liveOutputCaption='';updateLiveTranscript();
+ }catch(error){stopLiveConversation();aiLiveStart.hidden=false;aiStatus.textContent=error.message||'Canlı sohbet başlatılamadı.';}
+ finally{aiLiveStart.disabled=false;}
+}
+function stopLiveConversation(){
+ if(liveSessionStartedReject){liveSessionStartedReject(new Error('Canlı görüşme kapatıldı.'));liveSessionStartedReject=null;liveSessionStartedResolve=null;}
+ if(liveDataChannel){try{liveDataChannel.close();}catch{}}
+ if(livePeerConnection){try{livePeerConnection.close();}catch{}}
+ if(liveMicrophoneStream)liveMicrophoneStream.getTracks().forEach(track=>track.stop());
+ if(liveRemoteAudio){liveRemoteAudio.pause();liveRemoteAudio.srcObject=null;}
+ liveDataChannel=null;livePeerConnection=null;liveMicrophoneStream=null;liveRemoteAudio=null;liveSessionToken='';
+ if(aiLiveStop)aiLiveStop.hidden=true;if(aiLiveStart){aiLiveStart.hidden=false;aiLiveStart.disabled=false;}if(aiLiveTranscript)aiLiveTranscript.hidden=true;
+}
+aiLiveStart?.addEventListener('click',startLiveConversation);
+aiLiveStop?.addEventListener('click',()=>{stopLiveConversation();aiStatus.textContent='Canlı görüşme sona erdi.';});
+window.addEventListener('pagehide',stopLiveConversation);
+
 const SpeechRecognition=window.SpeechRecognition||window.webkitSpeechRecognition;
 let recognition=null;
 let aiConversation=[];
