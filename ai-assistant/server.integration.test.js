@@ -86,6 +86,12 @@ test('account route with query parameters reaches auth and safely reports unconf
   assert.match((await response.json()).error, /Giriş sistemi/);
 });
 
+test('live status route reaches authentication without creating a billable session', async () => {
+  const response = await fetch(baseUrl + '/api/live/status', { headers: { Origin: allowedOrigin } });
+  assert.equal(response.status, 503);
+  assert.match((await response.json()).error, /Giriş sistemi/);
+});
+
 test('live session route reaches authentication before any billable OpenAI request', async () => {
   const response = await fetch(baseUrl + '/api/live/session', {
     method: 'POST',
