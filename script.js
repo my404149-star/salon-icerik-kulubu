@@ -119,6 +119,7 @@ async function loadAccount(session) {
     : 'Üyelik bilgisi şu anda alınamıyor';
   authForm.hidden = true;
   verifyForm.hidden = true;
+  const authTabs = document.querySelector('#authTabs'); if (authTabs) authTabs.hidden = true;
   authUser.hidden = false;
   authState.textContent = 'Oturum açık';
   setAuthMessage(response.ok
@@ -134,6 +135,7 @@ async function refreshAuth() {
     else {
       authForm.hidden = false;
       authUser.hidden = true;
+      const authTabs = document.querySelector('#authTabs'); if (authTabs) authTabs.hidden = false;
     const adminPanel = document.querySelector('#adminPanel'); if (adminPanel) adminPanel.hidden = true;
       authState.textContent = 'Oturum kapalı';
       const liveStart = document.querySelector('#aiLiveStart'); if (liveStart) liveStart.hidden = true;
@@ -198,6 +200,7 @@ document.querySelector('#authSignOut')?.addEventListener('click', async () => {
     const adminPanel = document.querySelector('#adminPanel'); if (adminPanel) adminPanel.hidden = true;
     verifyForm.hidden = true;
     authForm.hidden = false;
+    const authTabs = document.querySelector('#authTabs'); if (authTabs) authTabs.hidden = false;
     authState.textContent = 'Oturum kapalı';
     setAuthMode('signin');
     setAuthMessage('Güvenli şekilde çıkış yapıldı.');
