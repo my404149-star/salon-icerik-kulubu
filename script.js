@@ -151,6 +151,49 @@ document.querySelectorAll('.sector[data-sector]').forEach(card=>card.addEventLis
 }));
 document.querySelector('.detail-close')?.addEventListener('click',()=>{detail.hidden=true;});
 
+function escapeAiHtml(value) {
+ return String(value).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+}
+function renderAiInline(value) {
+ let out=escapeAiHtml(value);
+ out=out.replace(/`([^`]+)`/g,'<code>$1</code>');
+ out=out.replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>').replace(/__(.+?)__/g,'<strong>$1</strong>');
+ out=out.replace(/(^|[^\*])\*([^*\n]+)\*/g,'$1<em>$2</em>');
+ out=out.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g,'<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+ return out;
+}
+function renderAiMarkdown(raw) {
+ const source=String(raw||'').replace(/<br\s*\/?>/gi,'\n').replace(/\r\n?/g,'\n');
+ const lines=source.split('\n'); const html=[]; let i=0;
+ const isTableRule=line=>/^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?\s*$/.test(line);
+ const cells=line=>line.trim().replace(/^\|/,'').replace(/\|$/,'').split('|').map(x=>x.trim());
+ while(i<lines.length){
+  const line=lines[i].trim();
+  if(!line){i++;continue;}
+  if(i+1<lines.length && line.includes('|') && isTableRule(lines[i+1])){
+   const headers=cells(line); i+=2; const rows=[];
+   while(i<lines.length && lines[i].includes('|') && lines[i].trim()){rows.push(cells(lines[i]));i++;}
+   html.push('<div class="ai-table-wrap"><table class="ai-table"><thead><tr>'+headers.map(x=>'<th>'+renderAiInline(x)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(row=>'<tr>'+headers.map((_,n)=>'<td>'+renderAiInline(row[n]||'')+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>');
+   continue;
+  }
+  const heading=line.match(/^(#{1,3})\s+(.+)$/);
+  if(heading){const level=heading[1].length;html.push('<h'+level+'>'+renderAiInline(heading[2])+'</h'+level+'>');i++;continue;}
+  if(/^[-*•]\s+/.test(line)){
+   const items=[];while(i<lines.length && /^\s*[-*•]\s+/.test(lines[i])){items.push('<li>'+renderAiInline(lines[i].replace(/^\s*[-*•]\s+/,''))+'</li>');i++;}
+   html.push('<ul>'+items.join('')+'</ul>');continue;
+  }
+  if(/^\d+[.)]\s+/.test(line)){
+   const items=[];while(i<lines.length && /^\s*\d+[.)]\s+/.test(lines[i])){items.push('<li>'+renderAiInline(lines[i].replace(/^\s*\d+[.)]\s+/,''))+'</li>');i++;}
+   html.push('<ol>'+items.join('')+'</ol>');continue;
+  }
+  if(/^>\s?/.test(line)){html.push('<blockquote>'+renderAiInline(line.replace(/^>\s?/,''))+'</blockquote>');i++;continue;}
+  const paragraph=[line];i++;
+  while(i<lines.length && lines[i].trim() && !/^(#{1,3})\s+/.test(lines[i].trim()) && !/^[-*•]\s+/.test(lines[i].trim()) && !/^\d+[.)]\s+/.test(lines[i].trim()) && !(i+1<lines.length && lines[i].includes('|') && isTableRule(lines[i+1]))){paragraph.push(lines[i].trim());i++;}
+  html.push('<p>'+paragraph.map(renderAiInline).join(' ')+'</p>');
+ }
+ return html.join('');
+}
+
 const aiForm=document.querySelector('#aiForm');
 const aiQuestion=document.querySelector('#aiQuestion');
 const aiStatus=document.querySelector('#aiStatus');
@@ -163,7 +206,7 @@ if(aiForm){aiForm.addEventListener('submit',async event=>{
   const session=await getCurrentSession();if(!session?.token)throw new Error('Asistana soru sormak için önce giriş yapın.');
   const response=await fetch('https://salon-icerik-kulubu-ai.onrender.com/api/assistant',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+session.token},body:JSON.stringify({sector:document.querySelector('#aiSector').value,message})});
   const data=await response.json();if(!response.ok)throw new Error(data.error||'Şu anda yanıt alınamadı.');
-  aiAnswer.textContent=data.answer;aiAnswer.hidden=false;aiStatus.textContent='Yanıtınız hazır. İşletmenizin bilgilerine göre son kontrolü yapın.';
+  aiAnswer.innerHTML=renderAiMarkdown(data.answer);aiAnswer.hidden=false;aiStatus.textContent='Yanıtınız hazır. İşletmenizin bilgilerine göre son kontrolü yapın.';
  }catch(error){aiStatus.textContent=error.message||'Bağlantı kurulamadı. Lütfen daha sonra tekrar deneyin.';}
  finally{submit.disabled=false;submit.innerHTML='<span>✦</span> Asistana sor';}
 });}
