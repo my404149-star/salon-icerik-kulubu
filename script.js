@@ -107,6 +107,46 @@ async function loadAdminPanel(accessToken) {
     message.textContent = error.message || 'Yönetici paneli yüklenemedi.';
   }
 }
+async function refreshVipRequest(accessToken, membership, requestStatus) {
+  const panel = document.querySelector('#vipRequest');
+  const message = document.querySelector('#vipRequestMessage');
+  const button = document.querySelector('#vipRequestSubmit');
+  if (!panel || !message || !button) return;
+  panel.hidden = false;
+  if (membership?.tier === 'vip' && membership?.status === 'active') {
+    message.textContent = 'VIP üyeliğiniz aktif.';
+    button.hidden = true;
+    return;
+  }
+  button.hidden = false;
+  if (requestStatus === 'pending') {
+    message.textContent = 'VIP başvurunuz alındı. Yönetici incelemesi bekleniyor.';
+    button.disabled = true;
+    button.textContent = 'Başvuru alındı';
+    return;
+  }
+  button.disabled = false;
+  button.textContent = 'VIP üyelik başvurusu yap';
+  message.textContent = 'VIP üyeliğe geçmek için başvurunuzu iletin. Üyelik, yönetici onayından sonra açılır.';
+  button.onclick = async () => {
+    button.disabled = true;
+    message.textContent = 'Başvurunuz gönderiliyor…';
+    try {
+      const response = await fetch('https://salon-icerik-kulubu-ai.onrender.com/api/membership/request', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + accessToken },
+        body: JSON.stringify({})
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || 'Başvuru gönderilemedi.');
+      message.textContent = 'VIP başvurunuz alındı. Yönetici incelemesi bekleniyor.';
+      button.textContent = 'Başvuru alındı';
+    } catch (error) {
+      message.textContent = error.message || 'Başvuru gönderilemedi.';
+      button.disabled = false;
+    }
+  };
+}
 async function loadAccount(session) {
   if (!session?.token) throw new Error('Oturum anahtarı alınamadı. Lütfen yeniden giriş yapın.');
   const response = await fetch('https://salon-icerik-kulubu-ai.onrender.com/api/account', { headers: { Authorization: 'Bearer ' + session.token } });
@@ -117,6 +157,7 @@ async function loadAccount(session) {
   authMembership.textContent = response.ok
     ? (data.membership?.tier === 'vip' ? 'VIP Üyelik' : 'Ücretsiz Üyelik')
     : 'Üyelik bilgisi şu anda alınamıyor';
+  if (response.ok) refreshVipRequest(session.token, data.membership, data.vipRequestStatus);
   authForm.hidden = true;
   verifyForm.hidden = true;
   const authTabs = document.querySelector('#authTabs'); if (authTabs) authTabs.hidden = true;
