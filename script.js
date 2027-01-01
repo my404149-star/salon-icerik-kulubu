@@ -230,13 +230,31 @@ function speakAiAnswer(text){
   utterance.volume=1;
   const chooseVoice=()=>{
    const voices=window.speechSynthesis.getVoices();
-   const turkishVoice=voices.find(voice=>/^tr([-_]|$)/i.test(voice.lang));
-   if(turkishVoice)utterance.voice=turkishVoice;
+   const turkishVoices=voices.filter(voice=>/^tr([-_]|$)/i.test(voice.lang));
+   const preferred=turkishVoices.find(voice=>/google/i.test(voice.name))
+    ||turkishVoices.find(voice=>/natural|enhanced|premium/i.test(voice.name))
+    ||turkishVoices.find(voice=>voice.localService)
+    ||turkishVoices[0];
+   if(preferred)utterance.voice=preferred;
+   const picker=document.querySelector('#aiVoice');
+   if(picker&&turkishVoices.length){
+    const current=picker.value;
+    picker.innerHTML='';
+    turkishVoices.forEach(voice=>{
+     const option=document.createElement('option');
+     option.value=voice.voiceURI;
+     option.textContent=voice.name+(voice.localService?' · cihaz':' · çevrimiçi');
+     picker.appendChild(option);
+    });
+    if(turkishVoices.some(voice=>voice.voiceURI===current))picker.value=current;
+    else if(preferred)picker.value=preferred.voiceURI;
+   }
   };
   chooseVoice();
-  if(!utterance.voice&&'onvoiceschanged' in window.speechSynthesis){
-   window.speechSynthesis.onvoiceschanged=chooseVoice;
-  }
+  window.speechSynthesis.onvoiceschanged=chooseVoice;
+  const selectedVoice=document.querySelector('#aiVoice')?.value;
+  const chosen=window.speechSynthesis.getVoices().find(voice=>voice.voiceURI===selectedVoice);
+  if(chosen)utterance.voice=chosen;
   utterance.onerror=event=>{
    aiStatus.textContent='Sesli yanıt başlatılamadı ('+(event.error||'bilinmeyen hata')+'). Telefonun medya sesini ve Türkçe konuşma sesini kontrol edin.';
   };
@@ -246,6 +264,11 @@ function speakAiAnswer(text){
   aiStatus.textContent='Sesli yanıt başlatılamadı. Telefonun medya sesini ve tarayıcı ayarlarını kontrol edin.';
  }
 }
+document.querySelector('#aiVoice')?.addEventListener('change',()=>{
+ const picker=document.querySelector('#aiVoice');
+ if(!picker?.value)return;
+ aiStatus.textContent='Ses tercihin kaydedildi. Bir sonraki yanıt bu sesle okunacak.';
+});
 aiSpeak?.addEventListener('change',()=>{
  if(aiSpeak.checked){
   if(unlockAiSpeech())aiStatus.textContent='Sesli yanıt açık. Bir sonraki cevabımı sesli okuyacağım.';
