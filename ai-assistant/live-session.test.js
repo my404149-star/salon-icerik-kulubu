@@ -7,7 +7,7 @@ test('creates a GPT-Live client-delegated WebRTC session',async()=>{
  let request;
  const result=await createLiveSession({sdp:'v=0\r\n',apiKey:'server-secret',fetchImpl:async(url,options)=>{request={url,options};return new Response(JSON.stringify({session:{id:'live_test'},transport:{type:'webrtc',sdp:'v=0\\r\\nanswer'}}),{status:201});}});
  assert.equal(request.url,'https://api.openai.com/v1/live/sessions');assert.equal(request.options.headers.Authorization,'Bearer server-secret');
- const body=JSON.parse(request.options.body);assert.equal(body.session.model,LIVE_MODEL);assert.deepEqual(body.session.delegation,{type:'client',acknowledgement_delay_ms:800});assert.equal(body.transport.sdp,'v=0\r\n');assert.equal(result.session.id,'live_test');
+ const body=JSON.parse(request.options.body);assert.equal(body.session.model,LIVE_MODEL);assert.equal(body.session.audio.output.voice,'yaz');assert.deepEqual(body.session.delegation,{type:'client',acknowledgement_delay_ms:800});assert.equal(body.transport.sdp,'v=0\r\n');assert.equal(result.session.id,'live_test');
 });
 test('rejects invalid SDP without network access',async()=>{let called=false;await assert.rejects(createLiveSession({sdp:'',apiKey:'secret',fetchImpl:async()=>{called=true;}}),e=>e.status===400);assert.equal(called,false);});
 test('rejects missing API key without network access',async()=>{let called=false;await assert.rejects(createLiveSession({sdp:'v=0',apiKey:'',fetchImpl:async()=>{called=true;}}),e=>e.status===503);assert.equal(called,false);});
