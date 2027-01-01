@@ -15,7 +15,7 @@ test('prefers Groq and configures OpenRouter as a free-only fallback', () => {
   const configs = getProviderConfigs({ GROQ_API_KEY: 'groq-secret', OPENROUTER_API_KEY: 'router-secret' });
   assert.equal(configs[0].name, 'groq');
   assert.equal(configs[0].baseUrl, 'https://api.groq.com/openai/v1');
-  assert.equal(configs[0].model, 'openai/gpt-oss-20b');
+  assert.equal(configs[0].model, 'openai/gpt-oss-120b');
   assert.equal(configs[1].name, 'openrouter-free');
   assert.equal(configs[1].model, 'openrouter/free');
 });
@@ -47,7 +47,7 @@ test('sends an OpenAI-compatible request to Groq and returns its answer', async 
   assert.equal(answer, 'Merhaba, nasıl yardımcı olayım?');
   assert.equal(captured.url, 'https://api.groq.com/openai/v1/chat/completions');
   assert.equal(captured.options.headers.Authorization, 'Bearer groq-secret');
-  assert.equal(JSON.parse(captured.options.body).model, 'openai/gpt-oss-20b');
+  assert.equal(JSON.parse(captured.options.body).model, 'openai/gpt-oss-120b');
 });
 
 test('falls back to OpenRouter free router after Groq rate limiting', async () => {
