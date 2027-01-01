@@ -51,7 +51,7 @@ test('keeps an existing active VIP membership unchanged', async () => {
   assert.match(database.calls[0].sql, /ON CONFLICT \(user_id\) DO NOTHING/);
 });
 
-test('downgrades expired VIP membership to free', async () => {
+test('downgrades expired VIP membership to active free access', async () => {
   const membership = await getMembership(fakeDatabase({
     tier: 'vip',
     status: 'active',
@@ -59,7 +59,7 @@ test('downgrades expired VIP membership to free', async () => {
     expires_at: '2026-12-01T00:00:00Z'
   }), 'user-1', Date.parse('2026-12-31T00:00:00Z'));
   assert.equal(membership.tier, 'free');
-  assert.equal(membership.status, 'inactive');
+  assert.equal(membership.status, 'active');
 });
 
 test('does not grant VIP to pending or suspended records', async () => {

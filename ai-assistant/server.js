@@ -194,6 +194,19 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
+  let membership;
+  try {
+    membership = await getMembership(db, identity.userId);
+  } catch (error) {
+    console.error('Salon AI membership check failed:', error.message);
+    send(res, error.status || 503, { error: 'Üyelik bilgisi doğrulanamadı. Lütfen biraz sonra tekrar deneyin.' }, origin);
+    return;
+  }
+  if (membership.status !== 'active') {
+    send(res, 403, { error: 'Üyeliğiniz şu anda etkin değil. Destek için bizimle iletişime geçin.' }, origin);
+    return;
+  }
+
   const limit = rateLimit(getClientIp(req) + ':' + identity.userId);
   if (!limit.allowed) {
     send(res, 429, { error: 'Çok sık istek gönderildi. Lütfen biraz bekleyip tekrar deneyin.' }, origin, {

@@ -32,15 +32,21 @@ async function getMembership(database, userId, now = Date.now()) {
 
   const startsAt = row.starts_at ? Date.parse(row.starts_at) : 0;
   const expiresAt = row.expires_at ? Date.parse(row.expires_at) : null;
-  const currentlyActive = row.status === 'active'
-    && Number.isFinite(startsAt)
-    && startsAt <= now
-    && (expiresAt === null || (Number.isFinite(expiresAt) && expiresAt > now));
+  const validStart = Number.isFinite(startsAt) && startsAt <= now;
+  const validExpiry = expiresAt === null || (Number.isFinite(expiresAt) && expiresAt > now);
+  const activeRecord = row.status === 'active' && validStart;
+  const currentlyActive = activeRecord && validExpiry;
   const isVip = row.tier === 'vip' && currentlyActive;
+
+  // An otherwise-active VIP record that reaches its expiry falls back to
+  // the free tier; it must not lock the customer out of their free account.
+  const isExpiredVip = row.tier === 'vip' && activeRecord && expiresAt !== null
+    && Number.isFinite(expiresAt) && expiresAt <= now;
+  const freeAccessActive = currentlyActive || isExpiredVip;
 
   return {
     tier: isVip ? 'vip' : 'free',
-    status: currentlyActive ? 'active' : 'inactive',
+    status: freeAccessActive ? 'active' : 'inactive',
     expiresAt: expiresAt === null || !Number.isFinite(expiresAt) ? null : new Date(expiresAt).toISOString()
   };
 }
