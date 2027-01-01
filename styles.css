@@ -7,3 +7,7 @@
 
 /* Salon AI account and authentication */
 .auth-panel{background:#fbf9fc;border:1px solid #e5dce9;border-radius:12px;padding:18px;margin-bottom:18px}.auth-heading{display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap}.auth-heading b{font-size:13px}.auth-heading span,.auth-message{font-size:10px;color:var(--muted)}.auth-tabs{display:flex;gap:8px;margin:14px 0}.auth-tab{border:1px solid #e4dce8;background:#fff;color:#655276;padding:8px 12px;border-radius:20px;font-size:10px;cursor:pointer}.auth-tab.active{background:var(--ink);color:#f2d68e;border-color:var(--ink)}.auth-panel label{display:block;font-size:10px;font-weight:700;margin:10px 0 6px}.auth-panel input{width:100%;padding:11px 12px;border:1px solid #ded5e3;border-radius:7px;font:inherit;font-size:12px;background:#fff;color:var(--ink)}.auth-panel input:focus{outline:2px solid #d6c4e1;border-color:var(--purple)}.auth-submit{width:100%;border:0;margin-top:13px;cursor:pointer}.auth-submit:disabled{opacity:.6}.auth-message{line-height:1.6;margin:12px 0 0}.auth-message[data-state="error"]{color:#a33b48}.auth-user{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:14px;font-size:10px}.auth-user span{padding:8px 10px;border-radius:20px;background:#f0eaf3;color:var(--purple)}.auth-signout{border:1px solid #ded5e3;background:#fff;border-radius:20px;padding:8px 12px;font-size:10px;color:var(--ink);cursor:pointer}
+
+
+/* Keep native hidden state effective for auth labels, forms and account controls. */
+.auth-panel [hidden] { display: none !important; }
