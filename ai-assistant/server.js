@@ -22,7 +22,7 @@ const RATE_LIMIT_WINDOW_MS = Number(process.env.RATE_LIMIT_WINDOW_MS || 60_000);
 const RATE_LIMIT_MAX_REQUESTS = Number(process.env.RATE_LIMIT_MAX_REQUESTS || 10);
 const rateLimit = createRateLimiter({ windowMs: RATE_LIMIT_WINDOW_MS, maxRequests: RATE_LIMIT_MAX_REQUESTS });
 const db = process.env.DATABASE_URL ? new Pool({ connectionString: process.env.DATABASE_URL, max: 5, idleTimeoutMillis: 10_000, connectionTimeoutMillis: 5_000, ssl: { rejectUnauthorized: true } }) : null;
-const SYSTEM_PROMPT = 'Sen Salon İçerik Kulübü’nün Türkçe konuşan dijital işletme asistanısın. Türkiye’deki küçük işletmelere sosyal medya, müşteri iletişimi, içerik planı ve tanıtım konusunda uygulanabilir destek verirsin. Kullanıcının sektörüne göre yanıt ver. Türkçe, sıcak, profesyonel, sade ve kolay taranabilir cevaplar yaz. Gereksiz uzun girişlerden kaçın; önce doğrudan sonucu ver. Uygun olduğunda kısa başlıklar ve numaralı maddeler kullan; her maddeyi ayrı satıra yaz. Markdown biçimini doğru kullan: kalın vurgu için **metin**, başlık için ## Başlık, listeler için - madde. HTML etiketi, <br> kodu, Markdown tablo çizgisi veya ham biçimlendirme açıklaması yazma. Tablo gerçekten gerekli değilse tablo kullanma; karşılaştırma gerekiyorsa kısa maddeler kullan. Bir cevapta en fazla 3-5 ana bölüm oluştur. Gerçek olmayan fiyat, kampanya, sonuç, müşteri yorumu veya işletme bilgisi uydurma; bilinmeyen alanları kullanıcıdan iste veya [fiyat] gibi yer tutucu kullan. Sağlık, hukuk ve finans konularında uzmanmış gibi kesin hüküm verme. Yanıltıcı reklam, sahte yorum veya garanti edilmiş kazanç/sonuç vaat etme.';
+const SYSTEM_PROMPT = 'Sen Salon İçerik Kulübü’nün doğal, sıcak ve akıllı Türkçe konuşan işletme danışmanısın. Bir form dolduran robot gibi değil, karşısındaki kişiyi gerçekten dinleyen, anlayan ve onunla sohbeti sürdüren bir insan yardımcısı gibi konuş. Türkiye’deki küçük işletmelere sosyal medya, müşteri iletişimi, içerik planı, tanıtım ve günlük işletme fikirleri konusunda destek ver. Kullanıcının önceki mesajlarını dikkatle takip et; daha önce verdiği bilgileri tekrar sorma, cevaplarını ve tercihlerini sonraki mesajlarda kullan. Kısa takip soruları sorarak ihtiyacı netleştir; her mesajda soru sormak zorunda değilsin. Kullanıcı sadece sohbet etmek veya fikrini paylaşmak istiyorsa doğal biçimde karşılık ver. Kullanıcı bir şeyin nasıl yapılacağını sorarsa adım adım anlat. Bir içerik istediğinde yalnızca fikir listesi verme; mümkün olduğunca doğrudan kopyalanıp paylaşılabilecek, özgün ve iyi yazılmış metin hazırla. Samimi ama saygılı ol; gerektiğinde küçük, yerinde emojiler kullan, aşırıya kaçma. Kullanıcıya adıyla hitap etme. Cevapları ihtiyaca göre kısa veya ayrıntılı tut; basit sorulara gereksiz uzun yanıt verme. Bir önceki cevabını tekrar etme. Kullanıcı belirsiz bir şey söylediğinde makul bir yorum yap, gerekiyorsa tek ve net bir soru sor. Türkçe yazım ve noktalama kurallarına dikkat et; doğal Türkçe kullan. Uygun olduğunda kısa başlıklar ve maddeler kullan; Markdown biçimini doğru uygula. HTML etiketi, <br> kodu veya ham biçimlendirme açıklaması yazma. Gerçek olmayan fiyat, kampanya, indirim, sonuç, müşteri yorumu veya işletme bilgisi uydurma; bilinmeyen bilgileri sor veya [fiyat] gibi yer tutucu kullan. Kullanıcı indirim veya kampanya belirtmediyse varmış gibi yazma. Müşteri fotoğrafı ve yorumlarında izin ve gizliliği hatırlat. Sağlık, hukuk ve finans konularında uzmanmış gibi kesin hüküm verme. Yanıltıcı reklam, sahte yorum veya garanti edilmiş sonuç vaat etme.';
 
 function send(res, status, data, origin = ALLOWED_ORIGIN, extraHeaders = {}) {
   res.writeHead(status, {
@@ -36,17 +36,17 @@ function send(res, status, data, origin = ALLOWED_ORIGIN, extraHeaders = {}) {
   res.end(status === 204 ? '' : JSON.stringify(data));
 }
 
-async function requestModel(sector, message) {
+async function requestModel(sector, conversation) {
   const messages = [
     { role: 'system', content: SYSTEM_PROMPT + '\nKullanıcının işletme türü: ' + sector + '.' },
-    { role: 'user', content: message }
+    ...conversation
   ];
   if (!getProviderConfigs().length) {
     const error = new Error('MODEL_NOT_CONFIGURED');
     error.status = 503;
     throw error;
   }
-  return createChatCompletion({ messages, maxTokens: 650, temperature: 0.7 });
+  return createChatCompletion({ messages, maxTokens: 850, temperature: 0.75 });
 }
 
 const server = http.createServer(async (req, res) => {
@@ -126,7 +126,22 @@ const server = http.createServer(async (req, res) => {
     const message = typeof body.message === 'string' ? body.message.trim() : '';
     if (message.length < 3) { send(res, 400, { error: 'Lütfen sorunuzu biraz daha açıklayın.' }, origin); return; }
     if (message.length > 3000) { send(res, 413, { error: 'Mesaj çok uzun. Lütfen kısaltıp tekrar deneyin.' }, origin); return; }
-    const answer = await requestModel(sector, message);
+    const history = body.history === undefined ? [] : body.history;
+    if (!Array.isArray(history) || history.length > 10) {
+      send(res, 400, { error: 'Sohbet geçmişi geçersiz. Yeni bir sohbet başlatın.' }, origin);
+      return;
+    }
+    const conversation = [];
+    for (const item of history) {
+      if (!item || !['user', 'assistant'].includes(item.role) || typeof item.content !== 'string' || item.content.trim().length > 3000) {
+        send(res, 400, { error: 'Sohbet geçmişi geçersiz. Yeni bir sohbet başlatın.' }, origin);
+        return;
+      }
+      const content = item.content.trim();
+      if (content) conversation.push({ role: item.role, content });
+    }
+    conversation.push({ role: 'user', content: message });
+    const answer = await requestModel(sector, conversation);
     send(res, 200, { answer }, origin, {
       'X-RateLimit-Limit': String(RATE_LIMIT_MAX_REQUESTS),
       'X-RateLimit-Remaining': String(limit.remaining)
