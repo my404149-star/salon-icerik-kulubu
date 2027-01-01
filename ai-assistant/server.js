@@ -162,8 +162,8 @@ const server = http.createServer(async (req, res) => {
       const { EdgeTTS, Constants } = await import('@andresaya/edge-tts');
       const tts = new EdgeTTS({ timeout: 25000 });
       const audio = await tts.generate(text, 'tr-TR-EmelNeural', {
-        rate: '-5%',
-        pitch: '+2Hz',
+        rate: '-3%',
+        pitch: '+0Hz',
         volume: '100%',
         outputFormat: Constants.OUTPUT_FORMAT.AUDIO_24KHZ_96KBITRATE_MONO_MP3
       });
