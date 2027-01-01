@@ -9,6 +9,7 @@ const { getClientIp } = require('./client-ip');
 const { verifyAccessToken } = require('./auth');
 const { getMembership } = require('./membership');
 const { Pool } = require('pg');
+const ttsRateLimit = createRateLimiter({ windowMs: 60_000, maxRequests: 12 });
 
 const PORT = Number(process.env.PORT || 10000);
 const ALLOWED_ORIGIN = process.env.ALLOWED_ORIGIN || 'https://salon-icerik-kulubu.onrender.com';
@@ -76,7 +77,8 @@ const server = http.createServer(async (req, res) => {
   try { pathname = new URL(req.url, 'http://localhost').pathname; } catch {}
   const isAccountRoute = req.method === 'GET' && pathname === '/api/account';
   const isAssistantRoute = req.method === 'POST' && pathname === '/api/assistant';
-  if (!isAccountRoute && !isAssistantRoute) {
+  const isTtsRoute = req.method === 'POST' && pathname === '/api/tts';
+  if (!isAccountRoute && !isAssistantRoute && !isTtsRoute) {
     send(res, 404, { error: 'Bulunamadı.' }, origin);
     return;
   }
@@ -93,6 +95,46 @@ const server = http.createServer(async (req, res) => {
   } catch (error) {
     const status = error.status || 401;
     send(res, status, { error: status === 503 ? 'Giriş sistemi henüz yapılandırılmadı.' : 'Oturum geçersiz veya süresi dolmuş. Lütfen yeniden giriş yapın.' }, origin);
+    return;
+  }
+
+  if (isTtsRoute) {
+    const ttsLimit = ttsRateLimit(getClientIp(req) + ':' + identity.userId);
+    if (!ttsLimit.allowed) {
+      send(res, 429, { error: 'Sesli yanıt sınırına ulaşıldı. Biraz bekleyip tekrar deneyin.' }, origin, {
+        'Retry-After': String(ttsLimit.retryAfterSeconds)
+      });
+      return;
+    }
+    try {
+      const body = await readJson(req);
+      const text = typeof body?.text === 'string' ? body.text.trim() : '';
+      if (text.length < 1 || text.length > 1800) {
+        send(res, 400, { error: 'Seslendirilecek metin boş veya çok uzun.' }, origin);
+        return;
+      }
+      const { EdgeTTS, Constants } = await import('@andresaya/edge-tts');
+      const tts = new EdgeTTS({ timeout: 25000 });
+      const audio = await tts.generate(text, 'tr-TR-EmelNeural', {
+        rate: '-5%',
+        pitch: '+2Hz',
+        volume: '100%',
+        outputFormat: Constants.OUTPUT_FORMAT.AUDIO_24KHZ_96KBITRATE_MONO_MP3
+      });
+      res.writeHead(200, {
+        'Content-Type': 'audio/mpeg',
+        'Content-Length': String(audio.audio.length),
+        'Cache-Control': 'no-store',
+        'Access-Control-Allow-Origin': origin,
+        'Access-Control-Allow-Methods': 'POST,OPTIONS,GET',
+        'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+        'Vary': 'Origin'
+      });
+      res.end(Buffer.from(audio.audio));
+    } catch (error) {
+      console.error('Salon AI TTS failed:', error.message);
+      send(res, 502, { error: 'Doğal ses şu anda üretilemedi. Cihaz sesine geri dönülüyor.' }, origin);
+    }
     return;
   }
 
