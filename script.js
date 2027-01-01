@@ -205,18 +205,55 @@ const SpeechRecognition=window.SpeechRecognition||window.webkitSpeechRecognition
 let recognition=null;
 let aiConversation=[];
 let pendingVoiceSubmit=false;
-function speakAiAnswer(text){
- if(!aiSpeak?.checked||!('speechSynthesis' in window)||!text)return;
- window.speechSynthesis.cancel();
- const utterance=new SpeechSynthesisUtterance(text);
- utterance.lang='tr-TR';
- utterance.rate=1;
- utterance.pitch=1;
- const voices=window.speechSynthesis.getVoices();
- const turkishVoice=voices.find(voice=>/^tr(-|_)/i.test(voice.lang));
- if(turkishVoice)utterance.voice=turkishVoice;
- window.speechSynthesis.speak(utterance);
+function unlockAiSpeech(){
+ if(!('speechSynthesis' in window)||typeof SpeechSynthesisUtterance==='undefined')return false;
+ try{
+  const unlock=new SpeechSynthesisUtterance('');
+  unlock.lang='tr-TR';
+  window.speechSynthesis.speak(unlock);
+  window.speechSynthesis.cancel();
+  return true;
+ }catch{return false;}
 }
+function speakAiAnswer(text){
+ if(!aiSpeak?.checked||!text)return;
+ if(!('speechSynthesis' in window)||typeof SpeechSynthesisUtterance==='undefined'){
+  aiStatus.textContent='Bu tarayıcı sesli yanıtı desteklemiyor. Sayfayı Android Chrome ile açıp tekrar deneyin.';
+  return;
+ }
+ try{
+  window.speechSynthesis.cancel();
+  const utterance=new SpeechSynthesisUtterance(String(text).replace(/[*#_\x60]/g,' '));
+  utterance.lang='tr-TR';
+  utterance.rate=0.96;
+  utterance.pitch=1;
+  utterance.volume=1;
+  const chooseVoice=()=>{
+   const voices=window.speechSynthesis.getVoices();
+   const turkishVoice=voices.find(voice=>/^tr([-_]|$)/i.test(voice.lang));
+   if(turkishVoice)utterance.voice=turkishVoice;
+  };
+  chooseVoice();
+  if(!utterance.voice&&'onvoiceschanged' in window.speechSynthesis){
+   window.speechSynthesis.onvoiceschanged=chooseVoice;
+  }
+  utterance.onerror=event=>{
+   aiStatus.textContent='Sesli yanıt başlatılamadı ('+(event.error||'bilinmeyen hata')+'). Telefonun medya sesini ve Türkçe konuşma sesini kontrol edin.';
+  };
+  utterance.onstart=()=>{aiStatus.textContent='Yanıtımı sesli olarak anlatıyorum. Yeni mesajınızı da yazabilir veya konuşabilirsiniz.';};
+  window.speechSynthesis.speak(utterance);
+ }catch(error){
+  aiStatus.textContent='Sesli yanıt başlatılamadı. Telefonun medya sesini ve tarayıcı ayarlarını kontrol edin.';
+ }
+}
+aiSpeak?.addEventListener('change',()=>{
+ if(aiSpeak.checked){
+  if(unlockAiSpeech())aiStatus.textContent='Sesli yanıt açık. Bir sonraki cevabımı sesli okuyacağım.';
+ }else{
+  window.speechSynthesis?.cancel();
+  aiStatus.textContent='Sesli yanıt kapatıldı.';
+ }
+});
 if(aiMic){
  if(SpeechRecognition){
   recognition=new SpeechRecognition();
@@ -268,6 +305,7 @@ aiReset?.addEventListener('click',resetAiConversation);
 document.querySelectorAll('[data-prompt]').forEach(button=>button.addEventListener('click',()=>{aiQuestion.value=button.dataset.prompt;aiQuestion.focus();}));
 if(aiForm){aiForm.addEventListener('submit',async event=>{
  event.preventDefault();const submit=aiForm.querySelector('.ai-submit');const message=aiQuestion.value.trim();if(!message)return;
+ if(aiSpeak?.checked)unlockAiSpeech();
  submit.disabled=true;submit.textContent='Sizi dinliyorum…';aiStatus.textContent='Mesajınız ve önceki konuşmamız birlikte değerlendiriliyor.';
  try{
   const session=await getCurrentSession();if(!session?.token)throw new Error('Asistanla konuşmak için önce giriş yapın.');
