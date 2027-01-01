@@ -81,7 +81,8 @@ const server = http.createServer(async (req, res) => {
   const isAssistantRoute = req.method === 'POST' && pathname === '/api/assistant';
   const isTtsRoute = req.method === 'POST' && pathname === '/api/tts';
   const isLiveSessionRoute = req.method === 'POST' && pathname === '/api/live/session';
-  if (!isAccountRoute && !isAssistantRoute && !isTtsRoute && !isLiveSessionRoute) {
+  const isLiveStatusRoute = req.method === 'GET' && pathname === '/api/live/status';
+  if (!isAccountRoute && !isAssistantRoute && !isTtsRoute && !isLiveSessionRoute && !isLiveStatusRoute) {
     send(res, 404, { error: 'Bulunamadı.' }, origin);
     return;
   }
@@ -98,6 +99,11 @@ const server = http.createServer(async (req, res) => {
   } catch (error) {
     const status = error.status || 401;
     send(res, status, { error: status === 503 ? 'Giriş sistemi henüz yapılandırılmadı.' : 'Oturum geçersiz veya süresi dolmuş. Lütfen yeniden giriş yapın.' }, origin);
+    return;
+  }
+
+  if (isLiveStatusRoute) {
+    send(res, 200, { enabled: process.env.OPENAI_LIVE_ENABLED === 'true' }, origin, { 'Cache-Control': 'private, no-store' });
     return;
   }
 
