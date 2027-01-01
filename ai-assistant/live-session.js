@@ -10,6 +10,7 @@ async function createLiveSession({sdp,apiKey,fetchImpl=fetch}){
   headers:{Authorization:'Bearer '+apiKey,'Content-Type':'application/json'},
   body:JSON.stringify({session:{
    model:LIVE_MODEL,
+   audio:{output:{voice:'yaz'}},
    instructions:[
     'You are the warm, natural Turkish-speaking voice of Salon İçerik Kulübü.',
     'Speak in fluent everyday Turkish with a warm, feminine-presenting, calm and clear voice.',
