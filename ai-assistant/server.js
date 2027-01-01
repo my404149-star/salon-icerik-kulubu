@@ -8,7 +8,7 @@ const { readJson } = require('./request-body');
 const { getClientIp } = require('./client-ip');
 const { verifyAccessToken } = require('./auth');
 const { getMembership } = require('./membership');
-const { isAdmin, listPendingMemberships, approveVipMembership } = require('./admin-membership');
+const { isAdmin, listPendingMemberships, approveVipMembership, createVipMembershipRequest } = require('./admin-membership');
 const { createLiveSession, validateSdpOffer } = require('./live-session');
 const { Pool } = require('pg');
 const ttsRateLimit = createRateLimiter({ windowMs: 60_000, maxRequests: 12 });
@@ -85,7 +85,8 @@ const server = http.createServer(async (req, res) => {
   const isLiveStatusRoute = req.method === 'GET' && pathname === '/api/live/status';
   const isAdminPendingRoute = req.method === 'GET' && pathname === '/api/admin/memberships/pending';
   const isAdminApproveRoute = req.method === 'POST' && pathname === '/api/admin/memberships/approve';
-  if (!isAccountRoute && !isAssistantRoute && !isTtsRoute && !isLiveSessionRoute && !isLiveStatusRoute && !isAdminPendingRoute && !isAdminApproveRoute) {
+  const isVipRequestRoute = req.method === 'POST' && pathname === '/api/membership/request';
+  if (!isAccountRoute && !isAssistantRoute && !isTtsRoute && !isLiveSessionRoute && !isLiveStatusRoute && !isAdminPendingRoute && !isAdminApproveRoute && !isVipRequestRoute) {
     send(res, 404, { error: 'Bulunamadı.' }, origin);
     return;
   }
@@ -102,6 +103,17 @@ const server = http.createServer(async (req, res) => {
   } catch (error) {
     const status = error.status || 401;
     send(res, status, { error: status === 503 ? 'Giriş sistemi henüz yapılandırılmadı.' : 'Oturum geçersiz veya süresi dolmuş. Lütfen yeniden giriş yapın.' }, origin);
+    return;
+  }
+
+  if (isVipRequestRoute) {
+    try {
+      const result = await createVipMembershipRequest(db, identity.userId);
+      send(res, result.created ? 201 : 200, { requestStatus: 'pending' }, origin, { 'Cache-Control': 'private, no-store' });
+    } catch (error) {
+      const status = error.status || 503;
+      send(res, status, { error: status === 409 ? 'Aktif VIP üyeliğiniz veya bekleyen bir başvurunuz bulunuyor.' : 'VIP başvurusu şu anda oluşturulamadı.' }, origin);
+    }
     return;
   }
 
@@ -227,7 +239,8 @@ const server = http.createServer(async (req, res) => {
   if (isAccountRoute) {
     try {
       const membership = await getMembership(db, identity.userId);
-      send(res, 200, { userId: identity.userId, membership }, origin);
+      const request = await db.query("SELECT status FROM public.vip_membership_requests WHERE user_id = $1 AND status = 'pending' LIMIT 1", [identity.userId]);
+      send(res, 200, { userId: identity.userId, membership, vipRequestStatus: request.rows?.[0]?.status || null }, origin);
     } catch (error) {
       send(res, error.status || 503, { error: 'Üyelik bilgisi şu anda alınamıyor.' }, origin);
     }

@@ -66,3 +66,9 @@
 .admin-membership-actions .btn{padding:10px 12px;border:0;cursor:pointer;font-size:10px}
 .admin-membership-actions .btn:disabled{opacity:.55;cursor:wait}
 @media(max-width:520px){.admin-membership-item{align-items:stretch;flex-direction:column}.admin-membership-actions{width:100%}.admin-membership-actions select{flex:1}}
+
+.vip-request{margin:12px 0 0;padding:13px;border:1px solid #e5dce9;border-radius:10px;background:#fff}
+.vip-request[hidden]{display:none!important}
+.vip-request p{margin:0 0 10px;color:var(--muted);font-size:11px;line-height:1.6}
+.vip-request .btn{padding:10px 13px;border:0;cursor:pointer;font-size:10px}
+.vip-request .btn:disabled{opacity:.6;cursor:wait}
