@@ -85,7 +85,7 @@ test('does not require an API key for a self-hosted local model', async () => {
     env: { MODEL_BASE_URL: 'http://127.0.0.1:8000', MODEL_NAME: 'local-model' },
     messages: message,
     fetchImpl: async (_url, options) => {
-      assert.equal(options.headers.Authorization, 'Bearer ');
+      assert.equal(options.headers.Authorization, undefined);
       return ok('Selam!');
     }
   });
