@@ -215,35 +215,6 @@ function unlockAiSpeech(){
   return true;
  }catch{return false;}
 }
-function refreshAiVoiceOptions(utterance=null){
- const picker=document.querySelector('#aiVoice');
- if(!picker||!('speechSynthesis' in window))return [];
- const voices=window.speechSynthesis.getVoices();
- const turkishVoices=voices.filter(voice=>/^tr([-_]|$)/i.test(voice.lang));
- const current=picker.value;
- picker.innerHTML='';
- if(!turkishVoices.length){
-  const option=document.createElement('option');
-  option.value='';
-  option.textContent=voices.length?'Bu cihazda Türkçe ses bulunamadı':'Sesler yükleniyor…';
-  picker.appendChild(option);
-  return [];
- }
- turkishVoices.forEach(voice=>{
-  const option=document.createElement('option');
-  option.value=voice.voiceURI;
-  option.textContent=voice.name+(voice.localService?' · cihaz':' · çevrimiçi');
-  picker.appendChild(option);
- });
- const selected=turkishVoices.find(voice=>voice.voiceURI===current)
-  ||turkishVoices.find(voice=>/google/i.test(voice.name))
-  ||turkishVoices.find(voice=>/natural|enhanced|premium/i.test(voice.name))
-  ||turkishVoices.find(voice=>voice.localService)
-  ||turkishVoices[0];
- if(selected)picker.value=selected.voiceURI;
- if(utterance&&selected)utterance.voice=selected;
- return turkishVoices;
-}
 async function speakAiAnswer(text, accessToken=''){
  if(!aiSpeak?.checked||!text)return;
  try{
@@ -278,7 +249,7 @@ async function speakAiAnswer(text, accessToken=''){
   utterance.lang='tr-TR';utterance.rate=0.92;utterance.pitch=1.08;utterance.volume=1;
   const voices=window.speechSynthesis.getVoices();
   const selectedVoice=document.querySelector('#aiVoice')?.value;
-  const chosen=voices.find(voice=>voice.voiceURI===selectedVoice)||voices.find(voice=>/^tr([-_]|$)/i.test(voice.lang));
+  const chosen=selectedVoice==='device'?voices.find(voice=>/^tr([-_]|$)/i.test(voice.lang)):null;
   if(chosen)utterance.voice=chosen;
   utterance.onerror=event=>{aiStatus.textContent='Sesli yanıt başlatılamadı ('+(event.error||'bilinmeyen hata')+').';};
   utterance.onstart=()=>{aiStatus.textContent='Yanıtımı sesli olarak anlatıyorum.';};
@@ -288,7 +259,7 @@ async function speakAiAnswer(text, accessToken=''){
 document.querySelector('#aiVoice')?.addEventListener('change',()=>{
  const picker=document.querySelector('#aiVoice');
  if(!picker?.value)return;
- aiStatus.textContent='Ses tercihin kaydedildi. Bir sonraki yanıt bu sesle okunacak.';
+ aiStatus.textContent=picker.value==='emel'?'Microsoft Emel Neural doğal kadın sesi seçildi.':'Telefonun Türkçe sesi yedek olarak seçildi.';
 });
 aiSpeak?.addEventListener('change',()=>{
  if(aiSpeak.checked){
