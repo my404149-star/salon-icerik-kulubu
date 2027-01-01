@@ -199,7 +199,57 @@ const aiQuestion=document.querySelector('#aiQuestion');
 const aiStatus=document.querySelector('#aiStatus');
 const aiAnswer=document.querySelector('#aiAnswer');
 const aiReset=document.querySelector('#aiReset');
+const aiMic=document.querySelector('#aiMic');
+const aiSpeak=document.querySelector('#aiSpeak');
+const SpeechRecognition=window.SpeechRecognition||window.webkitSpeechRecognition;
+let recognition=null;
 let aiConversation=[];
+let pendingVoiceSubmit=false;
+function speakAiAnswer(text){
+ if(!aiSpeak?.checked||!('speechSynthesis' in window)||!text)return;
+ window.speechSynthesis.cancel();
+ const utterance=new SpeechSynthesisUtterance(text);
+ utterance.lang='tr-TR';
+ utterance.rate=1;
+ utterance.pitch=1;
+ const voices=window.speechSynthesis.getVoices();
+ const turkishVoice=voices.find(voice=>/^tr(-|_)/i.test(voice.lang));
+ if(turkishVoice)utterance.voice=turkishVoice;
+ window.speechSynthesis.speak(utterance);
+}
+if(aiMic){
+ if(SpeechRecognition){
+  recognition=new SpeechRecognition();
+  recognition.lang='tr-TR';
+  recognition.continuous=false;
+  recognition.interimResults=false;
+  recognition.maxAlternatives=1;
+  recognition.onstart=()=>{aiMic.textContent='⏹ Dinlemeyi bitir';aiMic.setAttribute('aria-pressed','true');aiStatus.textContent='Seni dinliyorum. Konuşmanı bitirdiğinde mesajın gönderilecek.';};
+  recognition.onresult=event=>{
+   const transcript=event.results?.[0]?.[0]?.transcript?.trim()||'';
+   if(transcript){aiQuestion.value=transcript;pendingVoiceSubmit=true;}
+  };
+  recognition.onerror=event=>{
+   pendingVoiceSubmit=false;
+   aiStatus.textContent=event.error==='not-allowed'?'Mikrofon izni verilmedi. Tarayıcı ayarlarından mikrofona izin ver.':'Ses algılanamadı. Tekrar deneyebilir veya yazarak sorabilirsin.';
+  };
+  recognition.onend=()=>{
+   aiMic.textContent='🎙️ Konuşarak sor';
+   aiMic.setAttribute('aria-pressed','false');
+   if(pendingVoiceSubmit&&aiQuestion.value.trim()){
+    pendingVoiceSubmit=false;
+    aiForm.requestSubmit();
+   }
+  };
+  aiMic.addEventListener('click',()=>{
+   if(aiMic.getAttribute('aria-pressed')==='true'){recognition.stop();return;}
+   try{pendingVoiceSubmit=false;recognition.start();}
+   catch{aiStatus.textContent='Mikrofon şu anda meşgul. Birkaç saniye sonra tekrar dene.';}
+  });
+ }else{
+  aiMic.addEventListener('click',()=>{aiStatus.textContent='Bu tarayıcı mikrofonla konuşmayı desteklemiyor. Android Chrome ile tekrar deneyebilirsin.';});
+ }
+}
 function renderAiConversation(){
  aiAnswer.innerHTML=aiConversation.map(item=>{
   const isUser=item.role==='user';
@@ -225,7 +275,7 @@ if(aiForm){aiForm.addEventListener('submit',async event=>{
   const data=await response.json();if(!response.ok)throw new Error(data.error||'Şu anda yanıt alınamadı.');
   aiConversation.push({role:'user',content:message},{role:'assistant',content:data.answer});
   if(aiConversation.length>10)aiConversation=aiConversation.slice(-10);
-  renderAiConversation();aiQuestion.value='';aiStatus.textContent='Sohbet devam ediyor. İsterseniz cevabımla ilgili yeni bir soru sorabilirsiniz.';
+  renderAiConversation();aiQuestion.value='';aiStatus.textContent='Sohbet devam ediyor. İsterseniz cevabımla ilgili yeni bir soru sorabilirsiniz.';speakAiAnswer(data.answer);
  }catch(error){aiStatus.textContent=error.message||'Bağlantı kurulamadı. Lütfen daha sonra tekrar deneyin.';}
  finally{submit.disabled=false;submit.innerHTML='<span>✦</span> Gönder';}
 });}
