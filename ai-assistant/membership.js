@@ -12,12 +12,23 @@ async function getMembership(database, userId, now = Date.now()) {
     throw error;
   }
 
+  // Create the default free-membership record on first authenticated account access.
+  // ON CONFLICT keeps existing VIP or administrative membership decisions untouched.
+  await database.query(
+    'INSERT INTO public.app_memberships (user_id) VALUES ($1) ON CONFLICT (user_id) DO NOTHING',
+    [userId]
+  );
+
   const result = await database.query(
     'SELECT tier, status, starts_at, expires_at FROM public.app_memberships WHERE user_id = $1 LIMIT 1',
     [userId]
   );
   const row = result.rows && result.rows[0];
-  if (!row) return { tier: 'free', status: 'active', expiresAt: null };
+  if (!row) {
+    const error = new Error('MEMBERSHIP_RECORD_NOT_AVAILABLE');
+    error.status = 503;
+    throw error;
+  }
 
   const startsAt = row.starts_at ? Date.parse(row.starts_at) : 0;
   const expiresAt = row.expires_at ? Date.parse(row.expires_at) : null;
