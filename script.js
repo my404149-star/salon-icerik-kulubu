@@ -37,6 +37,76 @@ async function getCurrentSession() {
   const result = await authClient.getSession();
   return result?.data?.session || null;
 }
+async function loadAdminPanel(accessToken) {
+  const panel = document.querySelector('#adminPanel');
+  const message = document.querySelector('#adminMessage');
+  const list = document.querySelector('#adminMembershipList');
+  if (!panel || !message || !list) return;
+  panel.hidden = true;
+  try {
+    const response = await fetch('https://salon-icerik-kulubu-ai.onrender.com/api/admin/memberships/pending', {
+      headers: { Authorization: 'Bearer ' + accessToken },
+      cache: 'no-store'
+    });
+    if (response.status === 403 || response.status === 401) return;
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || 'Başvurular alınamadı.');
+    panel.hidden = false;
+    list.replaceChildren();
+    const memberships = Array.isArray(data.memberships) ? data.memberships : [];
+    message.textContent = memberships.length ? memberships.length + ' bekleyen başvuru.' : 'Şu anda bekleyen VIP başvurusu yok.';
+    for (const membership of memberships) {
+      const item = document.createElement('article');
+      item.className = 'admin-membership-item';
+      const details = document.createElement('div');
+      details.className = 'admin-membership-details';
+      const user = document.createElement('b');
+      user.textContent = String(membership.user_id || 'Kullanıcı kimliği yok');
+      const meta = document.createElement('small');
+      const created = membership.created_at ? new Date(membership.created_at).toLocaleString('tr-TR') : 'Tarih bilgisi yok';
+      meta.textContent = 'Başvuru: ' + created;
+      details.append(user, meta);
+      const actions = document.createElement('div');
+      actions.className = 'admin-membership-actions';
+      const duration = document.createElement('select');
+      duration.setAttribute('aria-label', 'VIP üyelik süresi');
+      for (const days of [30, 90, 365]) {
+        const option = document.createElement('option');
+        option.value = String(days);
+        option.textContent = days + ' gün VIP';
+        duration.append(option);
+      }
+      const approve = document.createElement('button');
+      approve.type = 'button';
+      approve.className = 'btn btn-purple';
+      approve.textContent = 'VIP onayla';
+      approve.addEventListener('click', async () => {
+        if (!window.confirm('Bu kullanıcıya ' + duration.value + ' gün VIP üyelik tanımlansın mı?')) return;
+        approve.disabled = true;
+        try {
+          const result = await fetch('https://salon-icerik-kulubu-ai.onrender.com/api/admin/memberships/approve', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + accessToken },
+            body: JSON.stringify({ userId: membership.user_id, durationDays: Number(duration.value) })
+          });
+          const payload = await result.json().catch(() => ({}));
+          if (!result.ok) throw new Error(payload.error || 'VIP onayı tamamlanamadı.');
+          message.textContent = 'VIP üyelik ' + duration.value + ' gün olarak onaylandı.';
+          await loadAdminPanel(accessToken);
+        } catch (error) {
+          message.textContent = error.message || 'VIP onayı tamamlanamadı.';
+          approve.disabled = false;
+        }
+      });
+      actions.append(duration, approve);
+      item.append(details, actions);
+      list.append(item);
+    }
+  } catch (error) {
+    panel.hidden = false;
+    message.textContent = error.message || 'Yönetici paneli yüklenemedi.';
+  }
+}
 async function loadAccount(session) {
   if (!session?.token) throw new Error('Oturum anahtarı alınamadı. Lütfen yeniden giriş yapın.');
   const response = await fetch('https://salon-icerik-kulubu-ai.onrender.com/api/account', { headers: { Authorization: 'Bearer ' + session.token } });
@@ -55,6 +125,7 @@ async function loadAccount(session) {
     ? 'Giriş başarılı. Salon AI kullanıma hazır.'
     : 'Oturum açıldı; üyelik ve asistan bağlantısı şu anda kullanılamıyor. Lütfen biraz sonra tekrar deneyin.');
   refreshLiveAvailability(session.token);
+  await loadAdminPanel(session.token);
 }
 async function refreshAuth() {
   try {
@@ -63,6 +134,7 @@ async function refreshAuth() {
     else {
       authForm.hidden = false;
       authUser.hidden = true;
+    const adminPanel = document.querySelector('#adminPanel'); if (adminPanel) adminPanel.hidden = true;
       authState.textContent = 'Oturum kapalı';
       const liveStart = document.querySelector('#aiLiveStart'); if (liveStart) liveStart.hidden = true;
       setAuthMessage('Giriş yapın veya ücretsiz hesap oluşturun.');
