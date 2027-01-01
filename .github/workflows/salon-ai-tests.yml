@@ -9,6 +9,7 @@ on:
       - '.github/workflows/salon-ai-tests.yml'
   push:
     branches:
+      - main
       - salon-ai-scalable-foundation
     paths:
       - 'ai-assistant/**'
