@@ -295,8 +295,16 @@ function unlockAiSpeech(){
   return true;
  }catch{return false;}
 }
+let activeTtsAudio=null;
+let activeTtsUrl='';
+function stopAiAudio(){
+ if(activeTtsAudio){activeTtsAudio.onended=null;activeTtsAudio.onerror=null;activeTtsAudio.pause();activeTtsAudio.removeAttribute('src');activeTtsAudio.load();activeTtsAudio=null;}
+ if(activeTtsUrl){URL.revokeObjectURL(activeTtsUrl);activeTtsUrl='';}
+}
 async function speakAiAnswer(text, accessToken=''){
  if(!aiSpeak?.checked||!text)return;
+ stopAiAudio();
+ window.speechSynthesis?.cancel();
  try{
   if(accessToken){
    const response=await fetch('https://salon-icerik-kulubu-ai.onrender.com/api/tts',{
@@ -306,16 +314,33 @@ async function speakAiAnswer(text, accessToken=''){
    });
    if(response.ok){
     const audioBlob=await response.blob();
-    const audioUrl=URL.createObjectURL(audioBlob);
-    const audio=new Audio(audioUrl);
-    audio.onended=()=>URL.revokeObjectURL(audioUrl);
-    audio.onerror=()=>{URL.revokeObjectURL(audioUrl);};
+    if(!aiSpeak?.checked)return;
+    activeTtsUrl=URL.createObjectURL(audioBlob);
+    const audio=new Audio();
+    activeTtsAudio=audio;
+    audio.preload='auto';
+    audio.playsInline=true;
+    audio.src=activeTtsUrl;
+    const release=()=>{
+     if(activeTtsAudio===audio)activeTtsAudio=null;
+     if(activeTtsUrl){URL.revokeObjectURL(activeTtsUrl);activeTtsUrl='';}
+    };
+    audio.onended=release;
+    audio.onerror=release;
+    await new Promise((resolve,reject)=>{
+     if(audio.readyState>=HTMLMediaElement.HAVE_FUTURE_DATA){resolve();return;}
+     audio.addEventListener('canplay',resolve,{once:true});
+     audio.addEventListener('error',()=>reject(new Error('Ses dosyası oynatılamadı.')),{once:true});
+     audio.load();
+    });
+    if(!aiSpeak?.checked||activeTtsAudio!==audio){release();return;}
     await audio.play();
     aiStatus.textContent='Yanıtımı doğal Türkçe kadın sesiyle anlatıyorum.';
     return;
    }
   }
  }catch(error){
+  stopAiAudio();
   console.warn('Natural TTS unavailable; using device voice.',error);
  }
  if(!('speechSynthesis' in window)||typeof SpeechSynthesisUtterance==='undefined'){
@@ -345,6 +370,7 @@ aiSpeak?.addEventListener('change',()=>{
  if(aiSpeak.checked){
   if(unlockAiSpeech())aiStatus.textContent='Sesli yanıt açık. Bir sonraki cevabımı sesli okuyacağım.';
  }else{
+  stopAiAudio();
   window.speechSynthesis?.cancel();
   aiStatus.textContent='Sesli yanıt kapatıldı.';
  }
