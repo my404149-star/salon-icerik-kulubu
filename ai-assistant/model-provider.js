@@ -14,23 +14,14 @@ function normalizeBaseUrl(value, name) {
 
 function getProviderConfigs(env = process.env) {
   const providers = [];
-  const openaiKey = String(env.OPENAI_API_KEY || '').trim();
   const groqKey = String(env.GROQ_API_KEY || '').trim();
   const openRouterKey = String(env.OPENROUTER_API_KEY || '').trim();
 
-  if (openaiKey) {
-    providers.push({
-      name: 'openai',
-      baseUrl: 'https://api.openai.com/v1',
-      model: String(env.OPENAI_MODEL_NAME || 'gpt-6.2-sol').trim(),
-      apiKey: openaiKey
-    });
-  }
   if (groqKey) {
     providers.push({
       name: 'groq',
       baseUrl: 'https://api.groq.com/openai/v1',
-      model: String(env.GROQ_MODEL_NAME || 'openai/gpt-oss-20b').trim(),
+      model: String(env.GROQ_MODEL_NAME || 'openai/gpt-oss-120b').trim(),
       apiKey: groqKey
     });
   }
@@ -60,9 +51,7 @@ function getProviderConfig(env = process.env) {
 async function requestProvider(config, { messages, maxTokens, temperature, fetchImpl }) {
   const headers = { 'Content-Type': 'application/json' };
   if (config.apiKey) headers.Authorization = 'Bearer ' + config.apiKey;
-  const requestBody = config.name === 'openai'
-    ? { model: config.model, messages, max_completion_tokens: maxTokens }
-    : { model: config.model, messages, max_tokens: maxTokens, temperature };
+  const requestBody = { model: config.model, messages, max_tokens: maxTokens, temperature };
   const response = await fetchImpl(config.baseUrl + '/chat/completions', {
     method: 'POST',
     headers,
