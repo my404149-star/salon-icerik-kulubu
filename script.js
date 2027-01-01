@@ -62,7 +62,7 @@ async function refreshAuth() {
     else {
       authForm.hidden = false;
       authUser.hidden = true;
-      authState.textContent = 'Giriş yaparak asistanı kullanın.';
+      authState.textContent = 'Oturum kapalı';
       setAuthMessage('Giriş yapın veya ücretsiz hesap oluşturun.');
     }
   } catch (error) {
@@ -119,7 +119,9 @@ document.querySelector('#authSignOut')?.addEventListener('click', async () => {
   try {
     await authClient.signOut();
     authUser.hidden = true;
+    verifyForm.hidden = true;
     authForm.hidden = false;
+    authState.textContent = 'Oturum kapalı';
     setAuthMode('signin');
     setAuthMessage('Güvenli şekilde çıkış yapıldı.');
   } catch (error) {
