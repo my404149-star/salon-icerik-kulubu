@@ -195,6 +195,7 @@ document.querySelector('#authSignOut')?.addEventListener('click', async () => {
     stopLiveConversation();
     const liveStart = document.querySelector('#aiLiveStart'); if (liveStart) liveStart.hidden = true;
     authUser.hidden = true;
+    const adminPanel = document.querySelector('#adminPanel'); if (adminPanel) adminPanel.hidden = true;
     verifyForm.hidden = true;
     authForm.hidden = false;
     authState.textContent = 'Oturum kapalı';
