@@ -1,7 +1,7 @@
 'use strict';
 
 const http = require('node:http');
-const { createChatCompletion } = require('./model-provider');
+const { createChatCompletion, getProviderConfigs } = require('./model-provider');
 const { createRateLimiter } = require('./rate-limit');
 const { isAllowedOrigin } = require('./origin-policy');
 const { readJson } = require('./request-body');
@@ -41,7 +41,7 @@ async function requestModel(sector, message) {
     { role: 'system', content: SYSTEM_PROMPT + '\nKullanıcının işletme türü: ' + sector + '.' },
     { role: 'user', content: message }
   ];
-  if (!MODEL_BASE_URL || !MODEL_NAME) {
+  if (!getProviderConfigs().length) {
     const error = new Error('MODEL_NOT_CONFIGURED');
     error.status = 503;
     throw error;
@@ -67,8 +67,8 @@ const server = http.createServer(async (req, res) => {
       send(res, 403, { error: 'Bu kaynaktan erişime izin verilmiyor.' });
       return;
     }
-    const configured = Boolean(MODEL_BASE_URL && MODEL_NAME);
-    send(res, 200, { ok: true, configured, mode: configured ? 'custom-model' : 'unconfigured' }, origin);
+    const configured = getProviderConfigs().length > 0;
+    send(res, 200, { ok: true, configured, mode: configured ? 'configured' : 'unconfigured' }, origin);
     return;
   }
 
