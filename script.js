@@ -224,6 +224,7 @@ if(aiForm){aiForm.addEventListener('submit',async event=>{
   const response=await fetch('https://salon-icerik-kulubu-ai.onrender.com/api/assistant',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+session.token},body:JSON.stringify({sector:document.querySelector('#aiSector').value,message,history:aiConversation})});
   const data=await response.json();if(!response.ok)throw new Error(data.error||'Şu anda yanıt alınamadı.');
   aiConversation.push({role:'user',content:message},{role:'assistant',content:data.answer});
+  if(aiConversation.length>10)aiConversation=aiConversation.slice(-10);
   renderAiConversation();aiQuestion.value='';aiStatus.textContent='Sohbet devam ediyor. İsterseniz cevabımla ilgili yeni bir soru sorabilirsiniz.';
  }catch(error){aiStatus.textContent=error.message||'Bağlantı kurulamadı. Lütfen daha sonra tekrar deneyin.';}
  finally{submit.disabled=false;submit.innerHTML='<span>✦</span> Gönder';}
