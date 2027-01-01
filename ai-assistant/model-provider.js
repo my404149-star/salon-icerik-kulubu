@@ -8,6 +8,7 @@ function normalizeBaseUrl(value, name) {
   if (parsed.protocol !== 'https:' && parsed.hostname !== 'localhost' && parsed.hostname !== '127.0.0.1') {
     throw new Error(name + ' must use HTTPS outside localhost');
   }
+  if (!parsed.pathname.replace(/\/$/, '').endsWith('/v1')) baseUrl += '/v1';
   return baseUrl;
 }
 
@@ -16,7 +17,6 @@ function getProviderConfigs(env = process.env) {
   const groqKey = String(env.GROQ_API_KEY || '').trim();
   const openRouterKey = String(env.OPENROUTER_API_KEY || '').trim();
 
-  // Free-first order. The OpenRouter router is explicitly restricted to free models.
   if (groqKey) {
     providers.push({
       name: 'groq',
@@ -33,8 +33,6 @@ function getProviderConfigs(env = process.env) {
       apiKey: openRouterKey
     });
   }
-
-  // Backward-compatible custom provider, only when explicitly configured.
   if (env.MODEL_BASE_URL || env.MODEL_NAME || env.MODEL_API_KEY) {
     const baseUrl = normalizeBaseUrl(env.MODEL_BASE_URL, 'MODEL_BASE_URL');
     const model = String(env.MODEL_NAME || '').trim();
