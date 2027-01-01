@@ -244,40 +244,47 @@ function refreshAiVoiceOptions(utterance=null){
  if(utterance&&selected)utterance.voice=selected;
  return turkishVoices;
 }
-function speakAiAnswer(text){
+async function speakAiAnswer(text, accessToken=''){
  if(!aiSpeak?.checked||!text)return;
+ try{
+  if(accessToken){
+   const response=await fetch('https://salon-icerik-kulubu-ai.onrender.com/api/tts',{
+    method:'POST',
+    headers:{'Content-Type':'application/json','Authorization':'Bearer '+accessToken},
+    body:JSON.stringify({text:String(text).slice(0,1800)})
+   });
+   if(response.ok){
+    const audioBlob=await response.blob();
+    const audioUrl=URL.createObjectURL(audioBlob);
+    const audio=new Audio(audioUrl);
+    audio.onended=()=>URL.revokeObjectURL(audioUrl);
+    audio.onerror=()=>{URL.revokeObjectURL(audioUrl);};
+    await audio.play();
+    aiStatus.textContent='Yanıtımı doğal Türkçe kadın sesiyle anlatıyorum.';
+    return;
+   }
+  }
+ }catch(error){
+  console.warn('Natural TTS unavailable; using device voice.',error);
+ }
  if(!('speechSynthesis' in window)||typeof SpeechSynthesisUtterance==='undefined'){
-  aiStatus.textContent='Bu tarayıcı sesli yanıtı desteklemiyor. Sayfayı Android Chrome ile açıp tekrar deneyin.';
+  aiStatus.textContent='Doğal ses şu anda kullanılamıyor ve cihaz seslendirmeyi desteklemiyor.';
   return;
  }
  try{
   window.speechSynthesis.cancel();
-  const spokenText=String(text)
-   .replace(/`{3}[\s\S]*?`{3}/g,' ')
-   .replace(/[*#_\x60]/g,' ')
-   .replace(/\s*([.!?])\s*/g,'$1 ')
-   .replace(/\n+/g,' ')
-   .replace(/\s{2,}/g,' ')
-   .trim();
+  const spokenText=String(text).replace(/\x60{3}[\s\S]*?\x60{3}/g,' ').replace(/[*#_\x60]/g,' ').replace(/\s*([.!?])\s*/g,'$1 ').replace(/\n+/g,' ').replace(/\s{2,}/g,' ').trim();
   const utterance=new SpeechSynthesisUtterance(spokenText);
-  utterance.lang='tr-TR';
-  utterance.rate=0.92;
-  utterance.pitch=1.08;
-  utterance.volume=1;
-  const chooseVoice=()=>refreshAiVoiceOptions(utterance);
-  chooseVoice();
-  window.speechSynthesis.onvoiceschanged=chooseVoice;
-  utterance.onerror=event=>{
-   aiStatus.textContent='Sesli yanıt başlatılamadı ('+(event.error||'bilinmeyen hata')+'). Telefonun medya sesini ve Türkçe konuşma sesini kontrol edin.';
-  };
-  utterance.onstart=()=>{aiStatus.textContent='Yanıtımı sesli olarak anlatıyorum. Yeni mesajınızı da yazabilir veya konuşabilirsiniz.';};
+  utterance.lang='tr-TR';utterance.rate=0.92;utterance.pitch=1.08;utterance.volume=1;
+  const voices=window.speechSynthesis.getVoices();
+  const selectedVoice=document.querySelector('#aiVoice')?.value;
+  const chosen=voices.find(voice=>voice.voiceURI===selectedVoice)||voices.find(voice=>/^tr([-_]|$)/i.test(voice.lang));
+  if(chosen)utterance.voice=chosen;
+  utterance.onerror=event=>{aiStatus.textContent='Sesli yanıt başlatılamadı ('+(event.error||'bilinmeyen hata')+').';};
+  utterance.onstart=()=>{aiStatus.textContent='Yanıtımı sesli olarak anlatıyorum.';};
   window.speechSynthesis.speak(utterance);
- }catch(error){
-  aiStatus.textContent='Sesli yanıt başlatılamadı. Telefonun medya sesini ve tarayıcı ayarlarını kontrol edin.';
- }
+ }catch(error){aiStatus.textContent='Sesli yanıt başlatılamadı. Cihaz ses ayarlarını kontrol edin.';}
 }
-refreshAiVoiceOptions();
-if('speechSynthesis' in window)window.speechSynthesis.onvoiceschanged=()=>refreshAiVoiceOptions();
 document.querySelector('#aiVoice')?.addEventListener('change',()=>{
  const picker=document.querySelector('#aiVoice');
  if(!picker?.value)return;
@@ -350,7 +357,7 @@ if(aiForm){aiForm.addEventListener('submit',async event=>{
   const data=await response.json();if(!response.ok)throw new Error(data.error||'Şu anda yanıt alınamadı.');
   aiConversation.push({role:'user',content:message},{role:'assistant',content:data.answer});
   if(aiConversation.length>10)aiConversation=aiConversation.slice(-10);
-  renderAiConversation();aiQuestion.value='';aiStatus.textContent='Sohbet devam ediyor. İsterseniz cevabımla ilgili yeni bir soru sorabilirsiniz.';speakAiAnswer(data.answer);
+  renderAiConversation();aiQuestion.value='';aiStatus.textContent='Sohbet devam ediyor. İsterseniz cevabımla ilgili yeni bir soru sorabilirsiniz.';speakAiAnswer(data.answer,session.token);
  }catch(error){aiStatus.textContent=error.message||'Bağlantı kurulamadı. Lütfen daha sonra tekrar deneyin.';}
  finally{submit.disabled=false;submit.innerHTML='<span>✦</span> Gönder';}
 });}
