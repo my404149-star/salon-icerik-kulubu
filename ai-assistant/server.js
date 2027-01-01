@@ -8,8 +8,10 @@ const { readJson } = require('./request-body');
 const { getClientIp } = require('./client-ip');
 const { verifyAccessToken } = require('./auth');
 const { getMembership } = require('./membership');
+const { createLiveSession, validateSdpOffer } = require('./live-session');
 const { Pool } = require('pg');
 const ttsRateLimit = createRateLimiter({ windowMs: 60_000, maxRequests: 12 });
+const liveRateLimit = createRateLimiter({ windowMs: 60_000, maxRequests: 3 });
 
 const PORT = Number(process.env.PORT || 10000);
 const ALLOWED_ORIGIN = process.env.ALLOWED_ORIGIN || 'https://salon-icerik-kulubu.onrender.com';
@@ -78,7 +80,8 @@ const server = http.createServer(async (req, res) => {
   const isAccountRoute = req.method === 'GET' && pathname === '/api/account';
   const isAssistantRoute = req.method === 'POST' && pathname === '/api/assistant';
   const isTtsRoute = req.method === 'POST' && pathname === '/api/tts';
-  if (!isAccountRoute && !isAssistantRoute && !isTtsRoute) {
+  const isLiveSessionRoute = req.method === 'POST' && pathname === '/api/live/session';
+  if (!isAccountRoute && !isAssistantRoute && !isTtsRoute && !isLiveSessionRoute) {
     send(res, 404, { error: 'Bulunamadı.' }, origin);
     return;
   }
@@ -95,6 +98,43 @@ const server = http.createServer(async (req, res) => {
   } catch (error) {
     const status = error.status || 401;
     send(res, status, { error: status === 503 ? 'Giriş sistemi henüz yapılandırılmadı.' : 'Oturum geçersiz veya süresi dolmuş. Lütfen yeniden giriş yapın.' }, origin);
+    return;
+  }
+
+  if (isLiveSessionRoute) {
+    if (process.env.OPENAI_LIVE_ENABLED !== 'true') {
+      send(res, 503, { error: 'Canlı sesli görüşme henüz etkinleştirilmedi.' }, origin);
+      return;
+    }
+    const liveLimit = liveRateLimit(identity.userId);
+    if (!liveLimit.allowed) {
+      send(res, 429, { error: 'Çok sık canlı görüşme başlatıldı. Biraz bekleyip tekrar deneyin.' }, origin, {
+        'Retry-After': String(liveLimit.retryAfterSeconds)
+      });
+      return;
+    }
+    try {
+      const body = await readJson(req);
+      if (!validateSdpOffer(body?.sdp)) {
+        send(res, 400, { error: 'Ses bağlantısı teklifi geçersiz veya çok uzun.' }, origin);
+        return;
+      }
+      const result = await createLiveSession({ sdp: body.sdp, apiKey: process.env.OPENAI_API_KEY });
+      send(res, 201, {
+        session: result.session || null,
+        transport: { type: 'webrtc', sdp: result.transport.sdp }
+      }, origin, { 'Cache-Control': 'private, no-store' });
+    } catch (error) {
+      const status = error.status || (error.name === 'TimeoutError' || error.name === 'AbortError' ? 504 : 502);
+      console.error('GPT-Live session creation failed:', error.upstreamStatus || status);
+      send(res, status, {
+        error: status === 503
+          ? 'Canlı ses sistemi sunucuda yapılandırılmamış.'
+          : status === 429
+            ? 'Canlı ses hizmeti şu anda yoğun. Biraz sonra tekrar deneyin.'
+            : 'Canlı ses bağlantısı şu anda kurulamadı.'
+      }, origin);
+    }
     return;
   }
 
