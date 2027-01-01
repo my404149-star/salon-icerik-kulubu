@@ -86,6 +86,16 @@ test('account route with query parameters reaches auth and safely reports unconf
   assert.match((await response.json()).error, /Giriş sistemi/);
 });
 
+test('live session route reaches authentication before any billable OpenAI request', async () => {
+  const response = await fetch(baseUrl + '/api/live/session', {
+    method: 'POST',
+    headers: { Origin: allowedOrigin, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ sdp: 'v=0' })
+  });
+  assert.equal(response.status, 503);
+  assert.match((await response.json()).error, /Giriş sistemi/);
+});
+
 test('assistant route with query parameters reaches auth before model processing', async () => {
   const response = await fetch(baseUrl + '/api/assistant?source=web', {
     method: 'POST',
