@@ -72,3 +72,6 @@
 .vip-request p{margin:0 0 10px;color:var(--muted);font-size:11px;line-height:1.6}
 .vip-request .btn{padding:10px 13px;border:0;cursor:pointer;font-size:10px}
 .vip-request .btn:disabled{opacity:.6;cursor:wait}
+
+/* Keep the internal voice selector hidden even when component layout styles apply. */
+.ai-voice-picker[hidden]{display:none!important}
