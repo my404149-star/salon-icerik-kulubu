@@ -198,15 +198,33 @@ const aiForm=document.querySelector('#aiForm');
 const aiQuestion=document.querySelector('#aiQuestion');
 const aiStatus=document.querySelector('#aiStatus');
 const aiAnswer=document.querySelector('#aiAnswer');
+const aiReset=document.querySelector('#aiReset');
+let aiConversation=[];
+function renderAiConversation(){
+ aiAnswer.innerHTML=aiConversation.map(item=>{
+  const isUser=item.role==='user';
+  return '<section class="ai-turn '+(isUser?'ai-turn-user':'ai-turn-assistant')+'"><span class="ai-turn-label">'+(isUser?'Siz':'İşletme Asistanım')+'</span><div class="ai-turn-content">'+renderAiMarkdown(item.content)+'</div></section>';
+ }).join('');
+ aiAnswer.hidden=aiConversation.length===0;
+ if(aiReset)aiReset.hidden=aiConversation.length===0;
+}
+function resetAiConversation(){
+ aiConversation=[];
+ renderAiConversation();
+ aiStatus.textContent='Yeni sohbet başladı. Size nasıl yardımcı olabilirim?';
+ aiQuestion.focus();
+}
+aiReset?.addEventListener('click',resetAiConversation);
 document.querySelectorAll('[data-prompt]').forEach(button=>button.addEventListener('click',()=>{aiQuestion.value=button.dataset.prompt;aiQuestion.focus();}));
 if(aiForm){aiForm.addEventListener('submit',async event=>{
  event.preventDefault();const submit=aiForm.querySelector('.ai-submit');const message=aiQuestion.value.trim();if(!message)return;
- submit.disabled=true;submit.textContent='Yanıt hazırlanıyor…';aiStatus.textContent='İşletmenize uygun yanıt hazırlanıyor.';aiAnswer.hidden=true;
+ submit.disabled=true;submit.textContent='Sizi dinliyorum…';aiStatus.textContent='Mesajınız ve önceki konuşmamız birlikte değerlendiriliyor.';
  try{
-  const session=await getCurrentSession();if(!session?.token)throw new Error('Asistana soru sormak için önce giriş yapın.');
-  const response=await fetch('https://salon-icerik-kulubu-ai.onrender.com/api/assistant',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+session.token},body:JSON.stringify({sector:document.querySelector('#aiSector').value,message})});
+  const session=await getCurrentSession();if(!session?.token)throw new Error('Asistanla konuşmak için önce giriş yapın.');
+  const response=await fetch('https://salon-icerik-kulubu-ai.onrender.com/api/assistant',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+session.token},body:JSON.stringify({sector:document.querySelector('#aiSector').value,message,history:aiConversation})});
   const data=await response.json();if(!response.ok)throw new Error(data.error||'Şu anda yanıt alınamadı.');
-  aiAnswer.innerHTML=renderAiMarkdown(data.answer);aiAnswer.hidden=false;aiStatus.textContent='Yanıtınız hazır. İşletmenizin bilgilerine göre son kontrolü yapın.';
+  aiConversation.push({role:'user',content:message},{role:'assistant',content:data.answer});
+  renderAiConversation();aiQuestion.value='';aiStatus.textContent='Sohbet devam ediyor. İsterseniz cevabımla ilgili yeni bir soru sorabilirsiniz.';
  }catch(error){aiStatus.textContent=error.message||'Bağlantı kurulamadı. Lütfen daha sonra tekrar deneyin.';}
- finally{submit.disabled=false;submit.innerHTML='<span>✦</span> Asistana sor';}
+ finally{submit.disabled=false;submit.innerHTML='<span>✦</span> Gönder';}
 });}
