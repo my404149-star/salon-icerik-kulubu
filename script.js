@@ -107,6 +107,10 @@ async function loadAdminPanel(accessToken) {
     message.textContent = error.message || 'Yönetici paneli yüklenemedi.';
   }
 }
+document.querySelector('#adminRefresh')?.addEventListener('click', async () => {
+  const session = await getCurrentSession();
+  if (session?.token) await loadAdminPanel(session.token);
+});
 async function refreshVipRequest(accessToken, membership, requestStatus) {
   const panel = document.querySelector('#vipRequest');
   const message = document.querySelector('#vipRequestMessage');
