@@ -215,6 +215,35 @@ function unlockAiSpeech(){
   return true;
  }catch{return false;}
 }
+function refreshAiVoiceOptions(utterance=null){
+ const picker=document.querySelector('#aiVoice');
+ if(!picker||!('speechSynthesis' in window))return [];
+ const voices=window.speechSynthesis.getVoices();
+ const turkishVoices=voices.filter(voice=>/^tr([-_]|$)/i.test(voice.lang));
+ const current=picker.value;
+ picker.innerHTML='';
+ if(!turkishVoices.length){
+  const option=document.createElement('option');
+  option.value='';
+  option.textContent=voices.length?'Bu cihazda Türkçe ses bulunamadı':'Sesler yükleniyor…';
+  picker.appendChild(option);
+  return [];
+ }
+ turkishVoices.forEach(voice=>{
+  const option=document.createElement('option');
+  option.value=voice.voiceURI;
+  option.textContent=voice.name+(voice.localService?' · cihaz':' · çevrimiçi');
+  picker.appendChild(option);
+ });
+ const selected=turkishVoices.find(voice=>voice.voiceURI===current)
+  ||turkishVoices.find(voice=>/google/i.test(voice.name))
+  ||turkishVoices.find(voice=>/natural|enhanced|premium/i.test(voice.name))
+  ||turkishVoices.find(voice=>voice.localService)
+  ||turkishVoices[0];
+ if(selected)picker.value=selected.voiceURI;
+ if(utterance&&selected)utterance.voice=selected;
+ return turkishVoices;
+}
 function speakAiAnswer(text){
  if(!aiSpeak?.checked||!text)return;
  if(!('speechSynthesis' in window)||typeof SpeechSynthesisUtterance==='undefined'){
@@ -224,7 +253,7 @@ function speakAiAnswer(text){
  try{
   window.speechSynthesis.cancel();
   const spokenText=String(text)
-   .replace(/```[\s\S]*?```/g,' ')
+   .replace(/`{3}[\s\S]*?`{3}/g,' ')
    .replace(/[*#_\x60]/g,' ')
    .replace(/\s*([.!?])\s*/g,'$1 ')
    .replace(/\n+/g,' ')
@@ -235,33 +264,9 @@ function speakAiAnswer(text){
   utterance.rate=0.92;
   utterance.pitch=1.08;
   utterance.volume=1;
-  const chooseVoice=()=>{
-   const voices=window.speechSynthesis.getVoices();
-   const turkishVoices=voices.filter(voice=>/^tr([-_]|$)/i.test(voice.lang));
-   const preferred=turkishVoices.find(voice=>/google/i.test(voice.name))
-    ||turkishVoices.find(voice=>/natural|enhanced|premium/i.test(voice.name))
-    ||turkishVoices.find(voice=>voice.localService)
-    ||turkishVoices[0];
-   if(preferred)utterance.voice=preferred;
-   const picker=document.querySelector('#aiVoice');
-   if(picker&&turkishVoices.length){
-    const current=picker.value;
-    picker.innerHTML='';
-    turkishVoices.forEach(voice=>{
-     const option=document.createElement('option');
-     option.value=voice.voiceURI;
-     option.textContent=voice.name+(voice.localService?' · cihaz':' · çevrimiçi');
-     picker.appendChild(option);
-    });
-    if(turkishVoices.some(voice=>voice.voiceURI===current))picker.value=current;
-    else if(preferred)picker.value=preferred.voiceURI;
-   }
-  };
+  const chooseVoice=()=>refreshAiVoiceOptions(utterance);
   chooseVoice();
   window.speechSynthesis.onvoiceschanged=chooseVoice;
-  const selectedVoice=document.querySelector('#aiVoice')?.value;
-  const chosen=window.speechSynthesis.getVoices().find(voice=>voice.voiceURI===selectedVoice);
-  if(chosen)utterance.voice=chosen;
   utterance.onerror=event=>{
    aiStatus.textContent='Sesli yanıt başlatılamadı ('+(event.error||'bilinmeyen hata')+'). Telefonun medya sesini ve Türkçe konuşma sesini kontrol edin.';
   };
@@ -271,6 +276,8 @@ function speakAiAnswer(text){
   aiStatus.textContent='Sesli yanıt başlatılamadı. Telefonun medya sesini ve tarayıcı ayarlarını kontrol edin.';
  }
 }
+refreshAiVoiceOptions();
+if('speechSynthesis' in window)window.speechSynthesis.onvoiceschanged=()=>refreshAiVoiceOptions();
 document.querySelector('#aiVoice')?.addEventListener('change',()=>{
  const picker=document.querySelector('#aiVoice');
  if(!picker?.value)return;
