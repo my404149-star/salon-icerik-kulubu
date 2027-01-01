@@ -8,6 +8,7 @@ const { readJson } = require('./request-body');
 const { getClientIp } = require('./client-ip');
 const { verifyAccessToken } = require('./auth');
 const { getMembership } = require('./membership');
+const { isAdmin, listPendingMemberships, approveVipMembership } = require('./admin-membership');
 const { createLiveSession, validateSdpOffer } = require('./live-session');
 const { Pool } = require('pg');
 const ttsRateLimit = createRateLimiter({ windowMs: 60_000, maxRequests: 12 });
@@ -82,7 +83,9 @@ const server = http.createServer(async (req, res) => {
   const isTtsRoute = req.method === 'POST' && pathname === '/api/tts';
   const isLiveSessionRoute = req.method === 'POST' && pathname === '/api/live/session';
   const isLiveStatusRoute = req.method === 'GET' && pathname === '/api/live/status';
-  if (!isAccountRoute && !isAssistantRoute && !isTtsRoute && !isLiveSessionRoute && !isLiveStatusRoute) {
+  const isAdminPendingRoute = req.method === 'GET' && pathname === '/api/admin/memberships/pending';
+  const isAdminApproveRoute = req.method === 'POST' && pathname === '/api/admin/memberships/approve';
+  if (!isAccountRoute && !isAssistantRoute && !isTtsRoute && !isLiveSessionRoute && !isLiveStatusRoute && !isAdminPendingRoute && !isAdminApproveRoute) {
     send(res, 404, { error: 'Bulunamadı.' }, origin);
     return;
   }
@@ -99,6 +102,27 @@ const server = http.createServer(async (req, res) => {
   } catch (error) {
     const status = error.status || 401;
     send(res, status, { error: status === 503 ? 'Giriş sistemi henüz yapılandırılmadı.' : 'Oturum geçersiz veya süresi dolmuş. Lütfen yeniden giriş yapın.' }, origin);
+    return;
+  }
+
+  if (isAdminPendingRoute || isAdminApproveRoute) {
+    if (!isAdmin(identity.userId)) {
+      send(res, 403, { error: 'Bu işlem için yönetici yetkisi gerekiyor.' }, origin);
+      return;
+    }
+    try {
+      if (isAdminPendingRoute) {
+        const pending = await listPendingMemberships(db);
+        send(res, 200, { memberships: pending }, origin, { 'Cache-Control': 'private, no-store' });
+        return;
+      }
+      const body = await readJson(req);
+      const membership = await approveVipMembership(db, identity.userId, body?.userId, body?.durationDays);
+      send(res, 200, { membership }, origin, { 'Cache-Control': 'private, no-store' });
+    } catch (error) {
+      const status = error.status || 503;
+      send(res, status, { error: status === 404 ? 'Bekleyen üyelik başvurusu bulunamadı.' : status === 400 ? 'Başvuru bilgileri geçersiz.' : 'Yönetici işlemi tamamlanamadı.' }, origin);
+    }
     return;
   }
 
