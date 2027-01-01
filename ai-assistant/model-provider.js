@@ -49,7 +49,8 @@ function getProviderConfig(env = process.env) {
 }
 
 async function requestProvider(config, { messages, maxTokens, temperature, fetchImpl }) {
-  const headers = { 'Content-Type': 'application/json', Authorization: 'Bearer ' + config.apiKey };
+  const headers = { 'Content-Type': 'application/json' };
+  if (config.apiKey) headers.Authorization = 'Bearer ' + config.apiKey;
   const response = await fetchImpl(config.baseUrl + '/chat/completions', {
     method: 'POST',
     headers,
