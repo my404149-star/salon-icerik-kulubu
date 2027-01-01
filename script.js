@@ -223,10 +223,17 @@ function speakAiAnswer(text){
  }
  try{
   window.speechSynthesis.cancel();
-  const utterance=new SpeechSynthesisUtterance(String(text).replace(/[*#_\x60]/g,' '));
+  const spokenText=String(text)
+   .replace(/```[\s\S]*?```/g,' ')
+   .replace(/[*#_\x60]/g,' ')
+   .replace(/\s*([.!?])\s*/g,'$1 ')
+   .replace(/\n+/g,' ')
+   .replace(/\s{2,}/g,' ')
+   .trim();
+  const utterance=new SpeechSynthesisUtterance(spokenText);
   utterance.lang='tr-TR';
-  utterance.rate=0.96;
-  utterance.pitch=1;
+  utterance.rate=0.92;
+  utterance.pitch=1.08;
   utterance.volume=1;
   const chooseVoice=()=>{
    const voices=window.speechSynthesis.getVoices();
