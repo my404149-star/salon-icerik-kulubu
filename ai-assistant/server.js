@@ -138,11 +138,13 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
+  let activeMembership = null;
   // Every AI capability requires an active membership; the account endpoint remains
   // available so users can inspect their current membership state.
   if (!isAccountRoute) {
     try {
       const membership = await getMembership(db, identity.userId);
+      activeMembership = membership;
       if (membership.status !== 'active') {
         send(res, 403, { error: 'Üyeliğiniz şu anda etkin değil. Destek için bizimle iletişime geçin.' }, origin);
         return;
@@ -282,10 +284,25 @@ const server = http.createServer(async (req, res) => {
       if (content) conversation.push({ role: item.role, content });
     }
     conversation.push({ role: 'user', content: message });
+    let dailyUsage = null;
+    if (activeMembership?.tier !== 'vip') {
+      const { consumeFreeDailyQuestion, FREE_DAILY_QUESTION_LIMIT } = require('./daily-usage');
+      dailyUsage = await consumeFreeDailyQuestion(db, identity.userId, new Date(), FREE_DAILY_QUESTION_LIMIT);
+      if (!dailyUsage.allowed) {
+        send(res, 429, {
+          code: 'FREE_DAILY_LIMIT_REACHED',
+          error: 'Ücretsiz üyelikte günlük 3 yapay zekâ sorusu hakkınız doldu. Daha fazla kullanım için VIP Üyeliğe geçebilirsiniz.',
+          dailyLimit: dailyUsage.limit,
+          dailyRemaining: 0
+        }, origin, { 'Cache-Control': 'private, no-store' });
+        return;
+      }
+    }
     const answer = await requestModel(sector, conversation);
-    send(res, 200, { answer }, origin, {
+    send(res, 200, { answer, ...(dailyUsage ? { dailyLimit: dailyUsage.limit, dailyRemaining: dailyUsage.remaining } : {}) }, origin, {
       'X-RateLimit-Limit': String(RATE_LIMIT_MAX_REQUESTS),
-      'X-RateLimit-Remaining': String(limit.remaining)
+      'X-RateLimit-Remaining': String(limit.remaining),
+      ...(dailyUsage ? { 'X-Free-Daily-Limit': String(dailyUsage.limit), 'X-Free-Daily-Remaining': String(dailyUsage.remaining) } : {})
     });
   } catch (error) {
     const status = error.status || (error.name === 'TimeoutError' || error.name === 'AbortError' ? 504 : 502);
